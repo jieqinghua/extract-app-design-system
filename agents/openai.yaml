@@ -1,0 +1,7 @@
+interface:
+  display_name: "Extract App Design System"
+  short_description: "Extract evidence-backed app design systems and previews"
+  default_prompt: "Use $extract-app-design-system to turn the supplied app screenshots into an evidence-backed draft whose complete DESIGN.md and Chinese-first Preview are consistent projections of the same model."
+
+policy:
+  allow_implicit_invocation: true
