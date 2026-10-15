@@ -1,0 +1,27 @@
+<style>
+.behind p { margin-top: var(--space-md); }
+.scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .4); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--space-sm) var(--space-lg) calc(var(--space-lg) + var(--home-safe)); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: var(--color-surface); }
+.grabber { display: block; width: 36px; height: 5px; margin: 0 auto var(--space-lg); border-radius: 3px; background: var(--color-border); }
+.opt { height: 52px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--color-border); }
+.radio { width: 20px; height: 20px; border: 2px solid var(--color-border); border-radius: 50%; }
+.radio.on { border: 6px solid var(--color-primary); }
+/* --state-sheet-button lets a case show a pressed button without changing the primary token */
+.confirm { width: 100%; margin-top: var(--space-xl); background: var(--state-sheet-button, var(--color-primary)); }
+</style>
+<div class="status"><span>9:41</span><span class="bat"></span></div>
+<main class="page behind">
+  <h1 class="t-large-title">行程</h1>
+  <p class="t-body">10月3日–8日 · 海边小屋</p>
+  <p class="t-body">10月10日–12日 · 山间木屋</p>
+</main>
+<div class="scrim"></div>
+<section class="sheet">
+  <i class="grabber"></i>
+  <h2 class="t-title">选择房客人数</h2>
+  <div class="opt"><span class="t-body">1 位</span><i class="radio"></i></div>
+  <div class="opt"><span class="t-body">2 位</span><i class="radio on"></i></div>
+  <div class="opt"><span class="t-body">3 位以上</span><i class="radio"></i></div>
+  <button class="btn-primary t-callout confirm">确认</button>
+</section>
+<div class="home-ind"></div>

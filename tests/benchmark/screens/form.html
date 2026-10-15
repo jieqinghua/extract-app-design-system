@@ -1,0 +1,26 @@
+<style>
+body { background: var(--color-surface-subtle); }
+.nav { position: relative; height: 44px; display: flex; align-items: center; justify-content: center; }
+.back { position: absolute; left: var(--space-lg); width: 12px; height: 12px; border-left: 2px solid var(--color-text-primary); border-bottom: 2px solid var(--color-text-primary); transform: rotate(45deg); }
+.label { margin: var(--space-xxl) 0 var(--space-sm); }
+.group { padding: 0 var(--space-lg); border-radius: var(--radius-card); background: var(--color-surface); }
+.row { height: 52px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--color-border); }
+.row:last-child { border-bottom: 0; }
+.input { height: 44px; display: flex; align-items: center; padding: 0 var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius-input); background: var(--color-surface); }
+.note { margin-top: var(--space-sm); }
+.save { width: 100%; margin-top: var(--space-xxl); }
+</style>
+<div class="status"><span>9:41</span><span class="bat"></span></div>
+<header class="nav"><i class="back"></i><h1 class="t-title">编辑资料</h1></header>
+<main class="page">
+  <p class="t-caption muted label">基本信息</p>
+  <section class="group">
+    <div class="row"><span class="t-body">昵称</span><span class="t-body muted">小林</span></div>
+    <div class="row"><span class="t-body">城市</span><span class="t-body muted">厦门</span></div>
+  </section>
+  <p class="t-caption muted label">个人简介</p>
+  <div class="input"><span class="t-body muted">介绍一下你自己</span></div>
+  <p class="t-footnote muted note">简介将展示在你的主页上。</p>
+  <button class="btn-primary t-callout save">保存</button>
+</main>
+<div class="home-ind"></div>

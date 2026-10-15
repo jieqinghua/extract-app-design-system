@@ -1,0 +1,30 @@
+/* Every product color, spacing, radius and type value comes from a token variable.
+   Fixed px values here are system chrome, icon sizes or control heights, which the benchmark does not score. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  position: relative; overflow: hidden;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  color: var(--color-text-primary); background: var(--color-surface);
+  -webkit-font-smoothing: antialiased;
+}
+button { border: 0; font-family: inherit; }
+.t-large-title { font-size: var(--font-large-title-size); font-weight: var(--font-large-title-weight); line-height: var(--font-large-title-line); }
+.t-title { font-size: var(--font-title-size); font-weight: var(--font-title-weight); line-height: var(--font-title-line); }
+.t-body { font-size: var(--font-body-size); font-weight: var(--font-body-weight); line-height: var(--font-body-line); }
+.t-callout { font-size: var(--font-callout-size); font-weight: var(--font-callout-weight); line-height: var(--font-callout-line); }
+.t-caption { font-size: var(--font-caption-size); font-weight: var(--font-caption-weight); line-height: var(--font-caption-line); }
+.t-footnote { font-size: var(--font-footnote-size); font-weight: var(--font-footnote-weight); line-height: var(--font-footnote-line); }
+.muted { color: var(--color-text-secondary); }
+.page { padding: 0 var(--space-lg); }
+
+/* System chrome: excluded from App tokens */
+.status { height: var(--statusbar-h); display: flex; align-items: flex-end; justify-content: space-between; padding: 0 28px 6px; font: 600 15px/20px -apple-system, sans-serif; color: #000; }
+.status .bat { width: 25px; height: 12px; border: 1.5px solid #000; border-radius: 3px; }
+.home-ind { display: var(--home-ind-display); position: absolute; z-index: 9; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #000; }
+
+/* Content media: excluded from color tokens */
+.media { background: linear-gradient(135deg, #3A7BD5, #00D2FF 40%, #F9D423 70%, #FF4E50); }
+.media.m2 { background: linear-gradient(160deg, #134E5E, #71B280 50%, #E0EAFC); }
+
+.btn-primary { height: 48px; padding: 0 var(--space-xxl); border-radius: var(--radius-button); background: var(--color-primary); color: var(--color-surface); }

@@ -1,16 +1,34 @@
-# Output schema 0.4
+# Output schema 0.5
 
-All new geometry uses `px@390`. The detected App viewport—not necessarily the file width—is the normalization reference. Legacy `0.1`–`0.3` packages remain readable.
+All new geometry uses logical points (`pt`, equal to Android `dp` and CSS `px`). Each image has its own scale, `source.normalization.viewports[*].pxPerPt`, measured on the detected App viewport—not necessarily the file width. Legacy `0.1`–`0.4` packages remain readable; `0.4` used `px@390` (proportional scaling to a 390px-wide viewport), which breaks when screenshots come from devices of different widths.
 
-Each observation adds `rawBoundsPx`, `canonicalBoundsPx`, and `{unit, method, uncertaintyPx}`. Spacing, rounded, and typography entries require `unit: px@390`, instance `measurement.samples`, and aggregation. Raw conversions retain `0.01px`; selected fitted values may use `0.25px` precision. Typography samples use a render-fit or local ink-height method; failed fits use `fontSize: unknown` plus `candidateRangePx`, and font fitting evidence is never `measured`. Every typography sample must cite a tight `subject: "text"` observation with `text.role` and `text.scope: "single-style-run"`; a page or component region is never typography evidence. Temporary reconstruction paths and artifacts are forbidden. Same-role samples outside overlapping uncertainty intervals or beyond `1px@390` become structured conflicts.
+Token values stay CSS-compatible strings such as `"16px"`: one CSS px is one logical point, so `design-tokens.css` uses them unchanged while `unit: "pt"` states their meaning.
 
-Use schema `0.4` for new packages. Preview may read legacy `0.1`–`0.3` packages, but new extraction runs must emit `0.4`.
+The `*Px` field names (`canonicalPx`, `canonicalBoundsPx`, `uncertaintyPx`, `fitResidualPx`, `candidateRangePx`) are kept for compatibility; in `0.5` they hold values in `pt`.
+
+```json
+"normalization": {
+  "unit": "pt",
+  "viewports": [{
+    "file": "screen-01.png",
+    "rawBoundsPx": {"x": 0, "y": 0, "width": 1170, "height": 2532},
+    "pxPerPt": 3, "scale": 0.33333333, "logicalWidthPt": 390,
+    "method": "device-table+home-indicator", "confidence": 0.97, "needsConfirmation": false
+  }]
+}
+```
+
+`method` is one of `device-table+home-indicator`, `home-indicator`, `device-table`, or `user-confirmed`. An unresolved scale (`pxPerPt: null`, `needsConfirmation: true`) fails validation; ask the user which device took the screenshot.
+
+Each observation adds `rawBoundsPx`, `canonicalBoundsPx`, and `{unit, method, uncertaintyPx}`. Spacing, rounded, and typography entries require `unit: pt`, instance `measurement.samples`, and aggregation. Raw conversions retain `0.01pt`. Spacing and rounded tokens also carry two layers written by `normalize_values.py`: `measured` `{value, spread, uncertainty, samples}` and `normalized` `{value, rule}` (`multiple-of-4`, `multiple-of-2`, `integer`, `half-point`, or `full` with `controlHeightPt`). `value` equals the normalized value, which must lie within `measured.value ± max(0.5, measured.uncertainty)`. Typography samples use a render-fit or local ink-height method; failed fits use `fontSize: unknown` plus `candidateRangePx`, and font fitting evidence is never `measured`. Every typography sample must cite a tight `subject: "text"` observation with `text.role` and `text.scope: "single-style-run"`; a page or component region is never typography evidence. Temporary reconstruction paths and artifacts are forbidden. Same-role samples outside overlapping uncertainty intervals or beyond `1pt` become structured conflicts.
+
+Use schema `0.5` for new packages. Preview may read legacy `0.1`–`0.4` packages, but new extraction runs must emit `0.5`.
 
 ## Core structure
 
 ```json
 {
-  "version": "0.3",
+  "version": "0.5",
   "status": "draft",
   "name": "Example App",
   "description": {
@@ -144,7 +162,23 @@ Use schema `0.4` for new packages. Preview may read legacy `0.1`–`0.3` package
 - Allow content-media to prove that an image-bearing component exists, but do not use content-media observations as color-token evidence.
 - Omit unsupported or unseen components instead of adding empty placeholders.
 - For schema `0.4` typography, every `measurement.samples[*].evidenceRef` must resolve to an included `subject: "text"` observation. Require `text.role` and `text.scope: "single-style-run"`; use the observation bounds for one visible text run only, not its containing input, card, sheet, page, or control group.
-- Aggregate only text samples with the same `text.role`. `median-within-tolerance` requires numeric samples whose spread is at most `1px@390` and whose uncertainty intervals overlap. Otherwise split the roles/tokens or record a conflict; do not duplicate an estimate across visibly different text regions.
+- For schema `0.5`, every text observation also carries `text.content` (the visible characters) and, after `measure_text.py`, `text.metrics` `{glyphClass, inkHeightPt, fontSizePt, fontSizeUncertaintyPt, lineHeightPt?, fontWeight?, method}`. Typography tokens are type-scale levels built by `normalize_values.py`: `text-<size>[-<weight>]` with `fontFamily`, `fontSize`, `fontWeight`, optional `lineHeight`, `roles`, `measured`/`normalized` font-size layers, and `evidence: inferred`. One level may cite text runs of several roles.
+- For schema `0.5`, a `measured` color lists `measurement.samples` `[{evidenceRef, value}]`, one per sampled instance.
+
+## Inconsistencies (schema 0.5)
+
+`normalize_values.py` records drift it has settled, so reviewers can see every deviation without it becoming a token:
+
+```json
+"inconsistencies": [
+  {"path": "colors.accent", "canonical": "#E8590C", "canonicalBasis": "most-screens",
+   "variants": [{"value": "#D95510", "deltaE": 3.22, "screens": ["screen-03.png"], "evidenceRefs": ["screen-03:button:save"]}],
+   "handling": "merged-drift", "impact": "low"}
+]
+```
+
+Each variant cites existing observations. Unsettled disagreements remain structured `conflicts`.
+- Aggregate only text samples with the same `text.role`. `median-within-tolerance` requires numeric samples whose spread is at most `1pt` and whose uncertainty intervals overlap. Otherwise split the roles/tokens or record a conflict; do not duplicate an estimate across visibly different text regions.
 
 ## Component kinds
 
@@ -169,13 +203,15 @@ For visible grouped controls such as `tab`, `navigation`, or a chip group, add t
 
 `visibleItemCount` must match the complete visible group and be from 2 to 6. `itemStructure` is `icon-label`, `label-only`, or `icon-only`. Omit the contextual group visualization when these facts cannot be established; do not default to a conventional count.
 
-`activeTreatment` is one of `border`, `fill`, `underline`, or `none`, and must match the visible selected item. Never infer an underline because a group has an active index. Record `activeBorderWidth` and `activeBorderColor` only for a visible border treatment. For a chip group with more than six visible items, use `kind: "button"`, `appearance: "chip-group"`, `itemStructure: "label-only"`, and an explicit `itemLayout` such as `wrap`; otherwise retain an evidence-only specimen.
+`activeTreatment` is one of `border`, `fill`, `underline`, `tint` (only the color changes), or `none`, and must match the visible selected item. Record `activeFontWeight` only when the selected label is visibly heavier. Never infer an underline because a group has an active index. Record `activeBorderWidth` and `activeBorderColor` only for a visible border treatment. A chip group records `itemLayout` (`row`, `scroll`, or `wrap`, as seen), and optionally `paddingX` and `gap` from `measure_gaps.py`. For a chip group with more than six visible items, use `kind: "button"`, `appearance: "chip-group"`, `itemStructure: "label-only"`, and an explicit `itemLayout` such as `wrap`; otherwise retain an evidence-only specimen.
 
-For a visible `sheet`, use `presentation: "bottom-sheet"` or `"dialog"` and record only observed anatomy such as `backdropVisible`, `headerAction`, `titleFontSize`, `titleFontWeight`, and primary-action colors/radius. A rendered sheet specimen requires explicit presentation, header, title typography, and primary-action treatment; otherwise use an evidence-only plate rather than a generic modal.
+For a visible `sheet`, use `presentation: "bottom-sheet"` or `"dialog"` and record only observed anatomy such as `backdropVisible`, `headerAction` (`close` draws a close button; `none` or `grabber` draw none), `grabberVisible`, `selectionColor`, `specimenRows` (`choice-row`, `ratio-row`, `outline-action`, or `radio-list` with `labels` and `activeIndex`), `titleFontSize`, `titleFontWeight`, and primary-action colors/radius. A rendered sheet specimen requires explicit presentation, header, title typography, and primary-action treatment; otherwise use an evidence-only plate rather than a generic modal.
 
 ## Preview
 
 Read [preview-contract.md](preview-contract.md) before rendering. The Preview consumes observations for visual provenance but does not display the raw observation ledger. It must preserve token isolation and use explicit component properties for item count, anatomy, active item, radius, and elevation.
+
+Search and input fields draw a leading search icon only with `leadingIcon: "search"`, and a border only with `borderColor` (and optional `borderWidth`).
 
 ## Structured conflicts
 

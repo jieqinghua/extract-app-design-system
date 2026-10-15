@@ -10,13 +10,19 @@ if str(SKILL_DIR) not in sys.path:
     sys.path.insert(0, str(SKILL_DIR))
 
 from scripts.inspect_sources import build_manifest
-from scripts.measure_390 import (
+from scripts.detect_scale import detect_scale, table_candidates
+from scripts.normalize_units import (
     bounds_from_normalized, canonical_scale, canonicalize_bounds,
-    cluster_measurements, detect_horizontal_app_viewport, fit_corner_radius,
-    sample_solid_color, spacing_between,
+    cluster_measurements, detect_horizontal_app_viewport, enrich_observations,
+    fit_corner_radius, normalization_for, sample_solid_color, spacing_between,
 )
+from scripts.measure_gaps import measure_inset, measure_stack
+from scripts.measure_shape import measure_radius
+from scripts.measure_text import estimate, glyph_class, measure_ink
+from scripts.normalize_values import build_type_scale, cluster, normalize_token, normalize_tokens, snap
+from scripts.render_css import render as render_css
 from scripts.render_design_md import render as render_design_md
-from scripts.render_preview import prepare_source_assets, render
+from scripts.render_preview import component_specimen, prepare_source_assets, render
 from scripts.validate_package import validate, validation_warnings
 
 
@@ -145,6 +151,54 @@ def valid_tokens_v04():
     return tokens
 
 
+def valid_tokens_v05():
+    tokens = valid_tokens_v04()
+    tokens["version"] = "0.5"
+    tokens["source"]["normalization"] = {
+        "unit": "pt",
+        "viewports": [{
+            "file": "screen.png", "rawBoundsPx": {"x": 0, "y": 0, "width": 1170, "height": 2532},
+            "sourceWidthPx": 1170, "sourceHeightPx": 2532, "pxPerPt": 3, "scale": 0.33333333,
+            "logicalWidthPt": 390, "method": "device-table+home-indicator", "confidence": 0.97,
+            "needsConfirmation": False,
+        }],
+    }
+    for observation in tokens["source"]["observations"]:
+        observation["measurement"]["unit"] = "pt"
+    for group in ("spacing", "rounded", "typography"):
+        for item in tokens[group].values():
+            if item.get("unit") == "px@390":
+                item["unit"] = "pt"
+    tokens["colors"]["accent"]["measurement"] = {"samples": [{"evidenceRef": "screen:app-ui:main", "value": "#FF385C"}]}
+    normalize_tokens(tokens)
+    return tokens
+
+
+def has_pil():
+    try:
+        import numpy  # noqa: F401
+        from PIL import Image  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def phone_screenshot(path: Path, width_pt: int, px_per_pt: float, home_indicator: bool = True, resize_to: int = 0):
+    """A plain App screen with an optional 134x5pt home indicator, optionally resized afterwards."""
+    from PIL import Image, ImageDraw
+    width, height = round(width_pt * px_per_pt), round(width_pt * 2.16 * px_per_pt)
+    image = Image.new("RGB", (width, height), "#FFFFFF")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((16 * px_per_pt, 100 * px_per_pt, width - 16 * px_per_pt, 148 * px_per_pt), fill="#7A3FD1")
+    if home_indicator:
+        left = (width - 134 * px_per_pt) / 2
+        bottom = height - 8 * px_per_pt
+        draw.rounded_rectangle((left, bottom - 5 * px_per_pt, left + 134 * px_per_pt, bottom), radius=2.5 * px_per_pt, fill="#000000")
+    if resize_to:
+        image = image.resize((resize_to, round(height * resize_to / width)), Image.Resampling.LANCZOS)
+    image.save(path)
+
+
 def write_package(package: Path, tokens: dict):
     asset_urls = {
         image["file"]: f'design-preview-assets/{image["file"]}'
@@ -169,10 +223,480 @@ def write_package(package: Path, tokens: dict):
 
 
 class HelperTests(unittest.TestCase):
-    def test_1170_and_780_normalize_exactly_to_390(self):
-        self.assertEqual(canonical_scale(1170), 1 / 3)
-        self.assertEqual(canonical_scale(780), 0.5)
+    def test_scale_converts_source_pixels_to_points(self):
+        self.assertEqual(canonical_scale(3), 1 / 3)
+        self.assertEqual(canonical_scale(2), 0.5)
         self.assertEqual(canonicalize_bounds({"x": 30, "y": 60, "width": 300, "height": 90}, {"x": 0, "y": 0}, 1 / 3), {"x": 10.0, "y": 20.0, "width": 100.0, "height": 30.0})
+
+    def test_same_point_size_on_different_devices_normalizes_identically(self):
+        # A 16pt-wide element on a 375pt @2x phone and on a 430pt @3x phone.
+        data = {"source": {
+            "images": [{"file": "se.png", "width": 750, "height": 1334}, {"file": "max.png", "width": 1290, "height": 2796}],
+            "observations": [
+                {"id": "a", "file": "se.png", "kind": "app-ui", "included": True, "bounds": {"x": 0, "y": 0.1, "width": 32 / 750, "height": 0.02}},
+                {"id": "b", "file": "max.png", "kind": "app-ui", "included": True, "bounds": {"x": 0, "y": 0.1, "width": 48 / 1290, "height": 0.02}},
+            ],
+            "normalization": {"viewports": [
+                {"file": "se.png", "pxPerPt": 2, "method": "device-table"},
+                {"file": "max.png", "pxPerPt": 3, "method": "device-table+home-indicator"},
+            ]},
+        }}
+        enrich_observations(data)
+        widths = [observation["canonicalBoundsPx"]["width"] for observation in data["source"]["observations"]]
+        self.assertEqual(widths, [16.0, 16.0])
+        self.assertEqual(data["source"]["normalization"]["unit"], "pt")
+
+    def test_user_confirmed_scale_overrides_detection(self):
+        data = {"source": {"images": [{"file": "a.png", "width": 828, "height": 1792}], "observations": [],
+                           "normalization": {"viewports": [{"file": "a.png", "pxPerPt": 2, "method": "device-table"}]}}}
+        viewport = normalization_for(data, confirmed={"a.png": 2.107})["viewports"][0]
+        self.assertEqual(viewport["pxPerPt"], 2.107)
+        self.assertEqual(viewport["method"], "user-confirmed")
+        self.assertAlmostEqual(viewport["logicalWidthPt"], 392.98, places=2)
+
+    def test_missing_scale_is_unresolved_not_guessed(self):
+        data = {"source": {"images": [{"file": "a.png", "width": 1000, "height": 2000}], "observations": []}}
+        viewport = normalization_for(data)["viewports"][0]
+        self.assertIsNone(viewport["pxPerPt"])
+        self.assertTrue(viewport["needsConfirmation"])
+
+    def test_device_table_lists_every_known_device_for_a_width(self):
+        self.assertEqual([c["logicalWidthPt"] for c in table_candidates(1170)], [390])
+        self.assertEqual(len(table_candidates(1080)), 4)
+        self.assertEqual(table_candidates(1000), [])
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_detect_scale_confirms_device_table_with_home_indicator(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "phone.png"
+            phone_screenshot(path, 390, 3)
+            result = detect_scale(path)
+            self.assertEqual(result["pxPerPt"], 3)
+            self.assertEqual(result["method"], "device-table+home-indicator")
+            self.assertFalse(result["needsConfirmation"])
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_detect_scale_catches_resized_capture_that_mimics_another_device(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "resized.png"
+            phone_screenshot(path, 393, 3, resize_to=828)  # 828px is also a real 414pt @2x width
+            result = detect_scale(path)
+            self.assertEqual(result["method"], "home-indicator")
+            self.assertAlmostEqual(result["pxPerPt"], 828 / 393, delta=0.02)
+            self.assertTrue(any("resized" in note for note in result["notes"]))
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_detect_scale_asks_when_there_is_no_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "unknown.png"
+            phone_screenshot(path, 375, 2, home_indicator=False, resize_to=1000)
+            result = detect_scale(path)
+            self.assertIsNone(result["pxPerPt"])
+            self.assertTrue(result["needsConfirmation"])
+            self.assertIn(375, [c["logicalWidthPt"] for c in result["candidates"]])
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_detect_scale_matches_benchmark_ground_truth(self):
+        out = SKILL_DIR / "tests" / "benchmark" / "out"
+        truths = sorted(out.glob("*/truth.json"))
+        if not truths:
+            self.skipTest("benchmark not built (node tests/benchmark/build.mjs)")
+        for truth_file in truths:
+            truth = json.loads(truth_file.read_text(encoding="utf-8"))
+            for image in truth["images"]:
+                result = detect_scale(truth_file.parent / "screenshots" / image["file"])
+                self.assertIsNotNone(result["pxPerPt"], image["file"])
+                self.assertAlmostEqual(result["pxPerPt"] / image["pxPerPt"], 1, delta=0.005, msg=f"{truth['case']}/{image['file']}")
+
+    def test_validator_accepts_v05_points(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            write_package(package, valid_tokens_v05())
+            self.assertEqual(validate(package), [])
+            self.assertEqual(validation_warnings(package), [])
+
+    def test_validator_requires_v05_scale_per_image(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            tokens = valid_tokens_v05()
+            tokens["source"]["normalization"]["viewports"][0]["pxPerPt"] = None
+            write_package(package, tokens)
+            self.assertTrue(any("pxPerPt must be a positive number" in error for error in validate(package)))
+
+    def test_snap_stays_inside_the_uncertainty_interval(self):
+        self.assertEqual(snap(16.33, 0.33, "spacing"), {"value": 16, "rule": "multiple-of-4"})
+        self.assertEqual(snap(13.6, 0.33, "spacing"), {"value": 14, "rule": "multiple-of-2"})
+        self.assertEqual(snap(23.07, 0.33, "spacing"), {"value": 23, "rule": "integer"})  # 24 is too far
+        self.assertEqual(snap(15.0, 0.17, "spacing"), {"value": 15, "rule": "integer"})   # a real 15 stays 15
+        self.assertEqual(snap(17.25, 0.33, "rounded"), {"value": 17, "rule": "integer"})
+        self.assertEqual(snap(9.5, 0.17, "rounded"), {"value": 10, "rule": "integer"})    # tie goes to even
+
+    def test_snap_prefers_platform_type_ramp_for_font_sizes(self):
+        self.assertEqual(snap(14.67, 0.33, "fontSize", "ios"), {"value": 15, "rule": "ios-type-ramp"})
+        self.assertEqual(snap(14.2, 0.33, "fontSize", "android"), {"value": 14, "rule": "android-type-ramp"})
+        self.assertEqual(snap(18.6, 0.3, "fontSize", "ios"), {"value": 19, "rule": "integer"})
+
+    def test_cluster_does_not_chain_and_keeps_one_point_apart_values_separate(self):
+        values = lambda groups: [[v for v, _ in g] for g in groups]
+        self.assertEqual(values(cluster([(12, .2), (12.5, .2), (13, .2), (13.5, .2)])), [[12, 12.5], [13, 13.5]])
+        self.assertEqual(values(cluster([(15, .17), (15, .17), (16, .17), (16, .17)])), [[15, 15], [16, 16]])
+        self.assertEqual(values(cluster([(23.6, .3), (24.4, .3), (15.1, .3), (15.68, .3), (16, .3)])), [[15.1, 15.68, 16], [23.6, 24.4]])
+        self.assertEqual(values(cluster([(15.1, .3), (15.68, .3), (16, .3), (16.16, .3)])), [[15.1], [15.68, 16, 16.16]])
+
+    def test_normalize_token_writes_both_layers(self):
+        item = {"value": "16.33px", "measurement": {"samples": [
+            {"canonicalPx": 16.0, "uncertaintyPx": 0.33}, {"canonicalPx": 16.33, "uncertaintyPx": 0.33}, {"canonicalPx": 16.5, "uncertaintyPx": 0.33}]}}
+        self.assertIsNone(normalize_token(item, "spacing"))
+        self.assertEqual(item["measured"]["value"], 16.33)
+        self.assertEqual(item["normalized"], {"value": 16, "rule": "multiple-of-4"})
+        self.assertEqual(item["value"], "16px")
+
+    def test_normalize_token_refuses_samples_that_are_several_values(self):
+        item = {"value": "16px", "measurement": {"samples": [{"canonicalPx": 15, "uncertaintyPx": 0.17}, {"canonicalPx": 16.5, "uncertaintyPx": 0.17}]}}
+        problem = normalize_token(item, "spacing")
+        self.assertIn("split", problem)
+        self.assertNotIn("normalized", item)
+
+    def test_normalize_token_keeps_values_exactly_one_point_apart_separate(self):
+        item = {"value": "16px", "measurement": {"samples": [{"canonicalPx": 16, "uncertaintyPx": 0.17}, {"canonicalPx": 16, "uncertaintyPx": 0.17}, {"canonicalPx": 15, "uncertaintyPx": 0.17}]}}
+        problem = normalize_token(item, "spacing")
+        self.assertIn("2 separate values", problem)
+        self.assertNotIn("normalized", item)
+
+    def test_wide_cluster_is_one_value_when_every_interval_shares_a_point(self):
+        values = lambda groups: [[v for v, *_ in g] for g in groups]
+        self.assertEqual(values(cluster([(15.49, .62), (15.83, .62), (16.68, .62)])), [[15.49, 15.83, 16.68]])
+        self.assertEqual(values(cluster([(15.0, .17), (16.0, .17)])), [[15.0], [16.0]])
+
+    def test_fully_round_controls_of_different_heights_share_full(self):
+        data = {"source": {"images": [{"file": "a"}], "observations": [{"id": "o", "file": "a"}]}, "rounded": {"full": {
+            "measurement": {"samples": [{"evidenceRef": "o", "canonicalPx": 17.99, "uncertaintyPx": 0.33, "controlHeightPt": 36},
+                                        {"evidenceRef": "o", "canonicalPx": 19.98, "uncertaintyPx": 0.33, "controlHeightPt": 40},
+                                        {"evidenceRef": "o", "canonicalPx": 9.98, "uncertaintyPx": 0.33, "controlHeightPt": 20}]}}}}
+        report = normalize_tokens(data)
+        self.assertEqual(report["problems"], {})
+        self.assertEqual(data["rounded"]["full"]["value"], "9999px")
+        self.assertEqual(data["rounded"]["full"]["measured"]["controlHeightsPt"], [20.0, 36.0, 40.0])
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_inset_finds_bordered_white_card_on_white_page(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "card.png"
+            # white card, 1pt #DDDDDD border, a dark image block and a text block 16pt inside
+            self._draw(path, "#FFFFFF", [(20, 20, 200, 120, 16, "#FFFFFF", "#DDDDDD"), (21, 21, 198, 50, 0, "#3A7BD5", None),
+                                         (36, 86, 120, 16, 0, "#222222", None)], size=(240, 160))
+            result = measure_inset(path, {"x": 16 * 3, "y": 76 * 3, "width": 208 * 3, "height": 68 * 3}, 3)
+            self.assertAlmostEqual(result["paddingPt"]["left"], 15, delta=0.5)  # 16 from the outer edge, minus a 1pt border
+
+    def test_pill_radius_normalizes_to_full_when_control_height_is_known(self):
+        item = {"value": "17.97px", "measurement": {"controlHeightPt": 36, "samples": [{"canonicalPx": 17.97, "uncertaintyPx": 0.33}]}}
+        normalize_token(item, "rounded")
+        self.assertEqual(item["normalized"]["value"], "full")
+        self.assertEqual(item["value"], "9999px")
+
+    def test_normalize_tokens_reports_merge_candidates(self):
+        data = {"spacing": {
+            "page": {"measurement": {"samples": [{"canonicalPx": 16.2, "uncertaintyPx": 0.33}]}},
+            "card-padding": {"measurement": {"samples": [{"canonicalPx": 15.8, "uncertaintyPx": 0.33}]}},
+        }}
+        report = normalize_tokens(data)
+        self.assertEqual(report["mergeCandidates"], [["spacing.page", "spacing.card-padding"]])
+
+    def test_validator_rejects_normalized_value_outside_uncertainty(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            tokens = valid_tokens_v05()
+            gutter = tokens["spacing"]["gutter"]
+            gutter["normalized"] = {"value": 44, "rule": "multiple-of-4"}
+            gutter["value"] = "44px"
+            write_package(package, tokens)
+            (package / "design-tokens.css").write_text(":root { --color-accent: #FF385C; --spacing-gutter: 44px; --font-weight-body: 400; }", encoding="utf-8")
+            self.assertTrue(any("outside the measured interval" in error for error in validate(package)))
+
+    def test_validator_requires_normalized_layers_in_v05(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            tokens = valid_tokens_v05()
+            del tokens["spacing"]["gutter"]["normalized"]
+            write_package(package, tokens)
+            self.assertTrue(any("requires measured and normalized layers" in error for error in validate(package)))
+
+    def test_glyph_class_picks_the_calibrated_model(self):
+        self.assertEqual(glyph_class("海边小屋"), "cjk")
+        self.assertEqual(glyph_class("¥680 / 晚"), "cjk")
+        self.assertEqual(glyph_class("Typography"), "cap+desc")
+        self.assertEqual(glyph_class("mini"), "dot")
+        self.assertEqual(glyph_class("aware"), "x")
+        self.assertEqual(glyph_class("…"), None)
+
+    def test_font_size_inverts_the_ink_model(self):
+        # 16pt CJK at 3x: ink = 0.9346 * 48 - 0.153 = 44.71px
+        result = estimate({"lines": 1, "inkExtentPx": 44.71, "strokePx": 3.43, "linePitchPx": None}, "海边小屋", 3)
+        self.assertAlmostEqual(result["fontSizePt"], 16, delta=0.05)
+        self.assertEqual(result["fontWeight"], 400)
+        self.assertGreaterEqual(result["fontSizeUncertaintyPt"], 0.25)
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_measure_ink_finds_lines_and_keeps_dots_with_their_glyphs(self):
+        import numpy as np
+        image = np.full((120, 200, 3), 255, dtype=np.uint8)
+        image[10:13, 20:24] = 0      # dot of an i, 3px gap above the stem
+        image[16:40, 20:24] = 0
+        image[16:40, 40:44] = 0
+        image[70:94, 20:24] = 0      # second line, 54px pitch
+        result = measure_ink(image)
+        self.assertEqual(result["lines"], 2)
+        self.assertAlmostEqual(result["inkExtentPx"], 27, delta=1.5)  # line 1 includes the dot
+        self.assertEqual(result["linePitchPx"], 57)  # median of top pitch 60 and bottom pitch 54
+
+    def _text_data(self, runs):
+        observations, images = [], set()
+        for index, (file, role, size, weight) in enumerate(runs):
+            images.add(file)
+            observations.append({"id": f"t{index}", "file": file, "kind": "app-ui", "included": True, "subject": "text",
+                                 "text": {"role": role, "scope": "single-style-run", "metrics": {"fontSizePt": size, "fontSizeUncertaintyPt": 0.3, "fontWeight": weight}}})
+        return {"source": {"images": [{"file": f} for f in sorted(images)], "observations": observations}, "typography": {"old": {}}}
+
+    def test_type_scale_groups_roles_by_size_and_weight(self):
+        data = self._text_data([("a", "card-title", 20.2, 600), ("b", "sheet-title", 19.9, 600), ("a", "body", 16.1, 400),
+                                ("b", "list-label", 15.8, 400), ("a", "button", 15.1, 600), ("b", "chip", 14.9, 600)])
+        build_type_scale(data, "ios", {o["id"]: o["file"] for o in data["source"]["observations"]}, 2, [])
+        self.assertEqual(sorted(data["typography"]), ["text-15", "text-16", "text-20"])
+        self.assertEqual(data["typography"]["text-20"]["roles"], ["card-title", "sheet-title"])
+        self.assertEqual(data["typography"]["text-16"]["fontWeight"], 400)
+        self.assertEqual(data["typography"]["text-20"]["fontFamily"], "system-ui, SF Pro, PingFang SC")
+
+    def test_type_scale_records_one_screen_size_slip_as_drift(self):
+        data = self._text_data([("home", "card-meta", 12.0, 400), ("home", "card-meta", 12.1, 400),
+                                ("detail", "detail-meta", 13.0, 400), ("form", "section", 12.9, 400), ("sheet", "body", 16, 400)])
+        inconsistencies = []
+        build_type_scale(data, "ios", {o["id"]: o["file"] for o in data["source"]["observations"]}, 4, inconsistencies)
+        self.assertNotIn("text-12", data["typography"])
+        self.assertEqual(inconsistencies[0]["canonical"], 13)
+        self.assertEqual(inconsistencies[0]["variants"][0]["value"], 12)
+        self.assertEqual(inconsistencies[0]["variants"][0]["screens"], ["home"])
+
+    def test_type_scale_keeps_adjacent_sizes_that_share_a_screen(self):
+        data = self._text_data([("home", "meta", 12.0, 400), ("home", "caption", 13.0, 400), ("detail", "caption", 13.0, 400), ("form", "caption", 13.1, 400)])
+        inconsistencies = []
+        build_type_scale(data, "ios", {o["id"]: o["file"] for o in data["source"]["observations"]}, 3, inconsistencies)
+        self.assertIn("text-12", data["typography"])
+        self.assertEqual(inconsistencies, [])
+
+    def _numeric_data(self, samples_by_token, screens):
+        observations = [{"id": f"{f}:o", "file": f} for f in screens]
+        data = {"source": {"images": [{"file": f} for f in screens], "observations": observations}, "spacing": {}, "components": {}}
+        for key, samples in samples_by_token.items():
+            data["spacing"][key] = {"evidenceRefs": [f"{f}:o" for f, _ in samples],
+                                    "measurement": {"samples": [{"evidenceRef": f"{f}:o", "canonicalPx": v, "uncertaintyPx": 0.17} for f, v in samples]}}
+        return data
+
+    def test_one_screen_slip_inside_a_token_becomes_recorded_drift(self):
+        data = self._numeric_data({"page-inset": [("a", 16), ("b", 16), ("d", 16), ("c", 15)]}, ["a", "b", "c", "d"])
+        report = normalize_tokens(data)
+        self.assertEqual(report["problems"], {})
+        self.assertEqual(data["spacing"]["page-inset"]["value"], "16px")
+        self.assertEqual(data["inconsistencies"][0]["variants"][0]["value"], 15)
+        self.assertEqual(data["inconsistencies"][0]["variants"][0]["screens"], ["c"])
+
+    def test_rerunning_normalization_keeps_settled_drift(self):
+        data = self._numeric_data({"page-inset": [("a", 16), ("b", 16), ("d", 16), ("c", 15)]}, ["a", "b", "c", "d"])
+        normalize_tokens(data)
+        normalize_tokens(data)
+        self.assertEqual(len(data["inconsistencies"]), 1)
+        self.assertEqual([v["value"] for v in data["inconsistencies"][0]["variants"]], [15])
+
+    def test_evenly_split_values_are_not_treated_as_drift(self):
+        data = self._numeric_data({"page-inset": [("a", 16), ("b", 16), ("c", 15), ("d", 15)]}, ["a", "b", "c", "d"])
+        report = normalize_tokens(data)
+        self.assertIn("spacing.page-inset", report["problems"])
+
+    def test_drift_token_is_merged_and_references_rewritten(self):
+        data = self._numeric_data({"inset": [("a", 16), ("b", 16), ("d", 16)], "form-inset": [("c", 15)]}, ["a", "b", "c", "d"])
+        data["components"] = {"card": {"properties": {"padding": "{spacing.form-inset}"}}}
+        normalize_tokens(data)
+        self.assertNotIn("form-inset", data["spacing"])
+        self.assertEqual(data["components"]["card"]["properties"]["padding"], "{spacing.inset}")
+        self.assertEqual(data["inconsistencies"][0]["variants"][0]["mergedToken"], "spacing.form-inset")
+
+    def _color_data(self, tokens, screens):
+        observations = [{"id": f"{f}:o", "file": f} for f in screens]
+        data = {"source": {"images": [{"file": f} for f in screens], "observations": observations}, "colors": {}, "components": {}}
+        for key, samples in tokens.items():
+            data["colors"][key] = {"value": samples[0][1], "evidenceRefs": [f"{f}:o" for f, _ in samples],
+                                   "measurement": {"samples": [{"evidenceRef": f"{f}:o", "value": v} for f, v in samples]}}
+        return data
+
+    def test_color_noise_merges_silently_drift_is_recorded_distinct_is_refused(self):
+        data = self._color_data({"accent": [("a", "#2F6FEB"), ("d", "#2F6FEB"), ("b", "#3070EB"), ("c", "#2A66E0")]}, ["a", "b", "c", "d"])
+        report = normalize_tokens(data)
+        self.assertEqual(data["colors"]["accent"]["value"], "#2F6FEB")
+        recorded = [v["value"] for v in data["inconsistencies"][0]["variants"]]
+        self.assertEqual(recorded, ["#2A66E0"])  # 3070EB is noise, 2A66E0 is drift
+        data = self._color_data({"accent": [("a", "#2F6FEB"), ("b", "#2F6FEB"), ("c", "#1C56C8")]}, ["a", "b", "c"])
+        report = normalize_tokens(data)
+        self.assertIn("colors.accent", report["problems"])
+
+    def test_lossy_only_color_shift_is_noise_not_drift(self):
+        data = self._color_data({"on-accent": [("a.png", "#FFFFFF"), ("b.png", "#FFFFFF"), ("c.jpg", "#F3FEFF")]}, ["a.png", "b.png", "c.jpg"])
+        normalize_tokens(data)
+        self.assertEqual(data["inconsistencies"], [])
+        self.assertEqual(data["colors"]["on-accent"]["value"], "#FFFFFF")
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_stack_gap_survives_blur_and_resampling(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "stack.png"
+            self._draw(path, "#FFFFFF", [(20, 10, 200, 1, 0, "#DDDDDD", None), (20, 35, 200, 48, 12, "#2F3A8F", None)], size=(240, 100))
+            image = Image.open(path)
+            image.resize((round(image.width * 0.877), round(image.height * 0.877)), Image.Resampling.LANCZOS).save(Path(temp) / "small.jpg", quality=75)
+            scale = 3 * 0.877
+            result = measure_stack(Path(temp) / "small.jpg", {"x": 10 * scale, "y": 4 * scale, "width": 220 * scale, "height": 86 * scale}, scale, "y")
+            self.assertAlmostEqual(result["gapsPt"][0], 24, delta=0.75)
+
+    def test_color_tokens_within_noise_share_one_value(self):
+        data = self._color_data({"accent": [("a", "#2F6FEB"), ("d", "#2F6FEB")], "button": [("b", "#3070EB")]}, ["a", "b", "c", "d"])
+        normalize_tokens(data)
+        self.assertEqual(data["colors"]["button"]["value"], "#2F6FEB")
+
+    def test_validator_checks_type_levels_against_each_samples_uncertainty(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            tokens = valid_tokens_v05()
+            body = tokens["typography"]["body"]
+            body.update({"fontSize": "16px", "measured": {"value": 15.9, "uncertainty": 1.0}, "normalized": {"value": 16, "rule": "ios-type-ramp"}})
+            body.pop("fontSizeRange", None)
+            body["measurement"] = {"aggregation": "median-within-tolerance", "samples": [
+                {"evidenceRef": "screen:text:body", "canonicalPx": 16.1, "uncertaintyPx": 0.5, "method": "font-metric ink-height"},
+                {"evidenceRef": "screen:text:body", "canonicalPx": 15.1, "uncertaintyPx": 1.0, "method": "font-metric ink-height"}]}
+            write_package(package, tokens)
+            (package / "design-tokens.css").write_text(":root { --color-accent: #FF385C; --spacing-gutter: 40px; --font-size-body: 16px; --font-weight-body: 400; }", encoding="utf-8")
+            errors = validate(package)
+            self.assertFalse([e for e in errors if "typography.body" in e], errors)
+            body["measurement"]["samples"][1]["uncertaintyPx"] = 0.5
+            write_package(package, tokens)
+            (package / "design-tokens.css").write_text(":root { --color-accent: #FF385C; --spacing-gutter: 40px; --font-size-body: 16px; --font-weight-body: 400; }", encoding="utf-8")
+            self.assertTrue(any("belongs to another level" in e for e in validate(package)))
+
+    def _rounded_shape(self, path, radius_pt, outline=False, fill="#2F3A8F", page="#FFFFFF", scale=3):
+        """A 200x48pt rounded rectangle drawn at 4x and downsampled, so its edges are antialiased."""
+        from PIL import Image, ImageDraw
+        k = 4 * scale
+        image = Image.new("RGB", (240 * k, 88 * k), page)
+        box = (20 * k, 20 * k, 220 * k, 68 * k)
+        draw = ImageDraw.Draw(image)
+        if outline:
+            draw.rounded_rectangle(box, radius=radius_pt * k, fill=page, outline="#DDDDDD", width=k)
+        else:
+            draw.rounded_rectangle(box, radius=radius_pt * k, fill=fill)
+        image.resize((240 * scale, 88 * scale), Image.Resampling.LANCZOS).save(path)
+        return {"x": 16 * scale, "y": 16 * scale, "width": 208 * scale, "height": 56 * scale}
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_corner_area_measures_filled_outline_and_pill_shapes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "shape.png"
+            region = self._rounded_shape(path, 12)
+            self.assertAlmostEqual(measure_radius(path, region, 3)["radiusPt"], 12, delta=0.3)
+            region = self._rounded_shape(path, 12, outline=True)
+            self.assertAlmostEqual(measure_radius(path, region, 3)["radiusPt"], 12, delta=0.4)
+            region = self._rounded_shape(path, 8, fill="#F7F7F7")  # low-contrast field on white
+            self.assertAlmostEqual(measure_radius(path, region, 3)["radiusPt"], 8, delta=0.4)
+            region = self._rounded_shape(path, 24)
+            result = measure_radius(path, region, 3)
+            self.assertTrue(result["isFull"])
+            self.assertAlmostEqual(result["controlHeightPt"], 48, delta=0.5)
+            json.dumps(result)  # the CLI prints this; numpy scalars would not serialize
+
+    def _draw(self, path, page, shapes, size=(240, 100), scale=3):
+        """Draw rounded rectangles in pt at 4x supersampling, then downsample (antialiased edges)."""
+        from PIL import Image, ImageDraw
+        k = 4 * scale
+        image = Image.new("RGB", (size[0] * k, size[1] * k), page)
+        draw = ImageDraw.Draw(image)
+        for x, y, w, h, radius, fill, outline in shapes:
+            draw.rounded_rectangle((x * k, y * k, (x + w) * k - 1, (y + h) * k - 1), radius=radius * k, fill=fill,
+                                   outline=outline, width=k if outline else 0)
+        image.resize((size[0] * scale, size[1] * scale), Image.Resampling.LANCZOS).save(path)
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_inset_measures_padding_inside_filled_and_bordered_containers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "inset.png"
+            # blue button, 32pt padding to a white "label" block
+            self._draw(path, "#FFFFFF", [(20, 20, 160, 48, 12, "#2F3A8F", None), (52, 36, 96, 16, 0, "#FFFFFF", None)])
+            result = measure_inset(path, {"x": 16 * 3, "y": 16 * 3, "width": 168 * 3, "height": 56 * 3}, 3)
+            self.assertAlmostEqual(result["paddingPt"]["left"], 32, delta=0.4)
+            self.assertAlmostEqual(result["paddingPt"]["right"], 32, delta=0.4)
+            # white field with a 1pt grey border on a grey page; padding counts from inside the border
+            self._draw(path, "#F7F7F7", [(20, 20, 160, 44, 8, "#FFFFFF", "#DDDDDD"), (33, 36, 60, 12, 0, "#6A6A6A", None)])
+            result = measure_inset(path, {"x": 16 * 3, "y": 16 * 3, "width": 168 * 3, "height": 52 * 3}, 3)
+            self.assertAlmostEqual(result["borderPt"], 1, delta=0.3)
+            self.assertAlmostEqual(result["paddingPt"]["left"], 12, delta=0.4)
+
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
+    def test_stack_measures_gaps_between_low_contrast_blocks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "stack.png"
+            chips = [(10 + i * 64, 30, 56, 36, 18, "#F7F7F7", None) for i in range(3)]
+            self._draw(path, "#FFFFFF", chips)
+            result = measure_stack(path, {"x": 4 * 3, "y": 26 * 3, "width": 200 * 3, "height": 44 * 3}, 3, "x")
+            self.assertEqual(len(result["gapsPt"]), 2)
+            for gap in result["gapsPt"]:
+                self.assertAlmostEqual(gap, 8, delta=0.3)
+
+    def test_specimens_draw_only_recorded_anatomy(self):
+        sheet = {"presentation": "bottom-sheet", "backdropVisible": True, "headerAction": "none", "grabberVisible": True,
+                 "titleFontSize": "20px", "titleFontWeight": 600, "primaryActionBackgroundColor": "#2F3A8F", "primaryActionTextColor": "#FFFFFF",
+                 "specimenRows": [{"kind": "radio-list", "labels": ["1", "2", "3"], "activeIndex": 1}]}
+        html = component_specimen("sheet", "Sheet", sheet)
+        self.assertNotIn("specimen-sheet-close", html)
+        self.assertIn("specimen-sheet-grabber", html)
+        self.assertEqual(html.count("specimen-sheet-radio-row"), 3)
+        self.assertIn("specimen-sheet-close", component_specimen("sheet", "Sheet", {**sheet, "headerAction": "close"}))
+        field = component_specimen("input", "Bio", {"backgroundColor": "#FFFFFF", "borderColor": "#DDDDDD", "borderWidth": "1px"})
+        self.assertIn("no-icon", field)
+        self.assertIn("has-border", field)
+        self.assertNotIn("no-icon", component_specimen("search", "Search", {"leadingIcon": "search"}))
+        chips = component_specimen("button", "Chips", {"appearance": "chip-group", "visibleItemCount": 4, "itemStructure": "label-only",
+                                                        "itemLayout": "row", "activeIndex": 0, "activeTreatment": "fill", "visibleLabels": ["a", "b", "c", "d"]})
+        self.assertIn('data-layout="row"', chips)
+        tabs = component_specimen("navigation", "Tabs", {"visibleItemCount": 4, "itemStructure": "icon-label", "activeIndex": 0, "activeTreatment": "tint"})
+        self.assertNotIn("--specimen-active-weight", tabs)
+
+    def test_close_colors_on_the_same_screen_stay_distinct(self):
+        data = self._color_data({"surface": [("a", "#FFFFFF"), ("b", "#FFFFFF"), ("c", "#FFFFFF")], "surface-muted": [("a", "#F7F7F7"), ("c", "#F7F7F7")]}, ["a", "b", "c"])
+        report = normalize_tokens(data)
+        self.assertEqual(data["colors"]["surface-muted"]["value"], "#F7F7F7")
+        self.assertIn(["colors.surface", "colors.surface-muted"], report["nearColors"])
+
+    def test_validator_requires_color_samples_in_v05(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            tokens = valid_tokens_v05()
+            del tokens["colors"]["accent"]["measurement"]
+            write_package(package, tokens)
+            self.assertTrue(any("must list each sampled instance" in error for error in validate(package)))
+
+    def test_css_contains_every_token_literal_and_resolves_references(self):
+        data = {"colors": {"accent": {"value": "#2F6FEB"}}, "spacing": {"page": {"value": "16px"}},
+                "rounded": {"pill": {"value": "9999px"}}, "elevation": {"flat": {"value": "none"}},
+                "typography": {"text-16": {"fontFamily": "system-ui, SF Pro, PingFang SC", "fontSize": "16px", "fontWeight": 400, "lineHeight": "24px"},
+                               "text-11": {"fontSize": "11px", "fontFamily": "unknown"}},
+                "components": {}}
+        css = render_css(data)
+        for literal in ("#2F6FEB", "16px", "9999px", "system-ui, SF Pro, PingFang SC", "400", "24px", "11px"):
+            self.assertIn(literal, css)
+        self.assertNotIn("unknown", css)
+
+    def test_validator_rejects_px390_units_in_v05(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            tokens = valid_tokens_v05()
+            tokens["spacing"]["gutter"]["unit"] = "px@390"
+            write_package(package, tokens)
+            self.assertTrue(any("spacing.gutter.unit must be pt" in error for error in validate(package)))
 
     def test_device_frame_uses_app_viewport_not_file_width(self):
         image = {"file": "frame.png", "width": 1400, "height": 2600}
@@ -185,6 +709,7 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(spacing_between({"x": 0, "y": 10, "width": 20, "height": 20}, {"x": 0, "y": 42, "width": 20, "height": 10}), 12)
         self.assertEqual(spacing_between({"x": 5, "y": 0, "width": 15, "height": 10}, {"x": 32, "y": 0, "width": 10, "height": 10}, "horizontal"), 12)
 
+    @unittest.skipUnless(has_pil(), "Pillow and NumPy are required")
     def test_measure_solid_color_ignores_border(self):
         from PIL import Image, ImageDraw
         with tempfile.TemporaryDirectory() as temp:
@@ -201,6 +726,11 @@ class HelperTests(unittest.TestCase):
         self.assertEqual((result["valuePx"] * 4) % 1, 0)
         self.assertLess(result["fitResidualPx"], 2)
 
+    def test_radius_fit_reports_square_corner_as_zero(self):
+        result = fit_corner_radius([0.0, 0.0, 0.0, 0.0], 12)
+        self.assertEqual(result["valuePx"], 0)
+        self.assertEqual(result["fitResidualPx"], 0)
+
     def test_aggregation_separates_noise_and_conflict(self):
         compatible = cluster_measurements([15.7, 16.0, 16.3])
         conflict = cluster_measurements([16, 18])
@@ -214,6 +744,29 @@ class HelperTests(unittest.TestCase):
             tokens = valid_tokens_v04()
             write_package(package, tokens)
             self.assertEqual(validate(package), [])
+
+    def test_validator_accepts_fractional_px_rounded_in_preview(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            tokens = valid_tokens_v04()
+            tokens["spacing"]["gutter"]["value"] = "40.25px"
+            tokens["spacing"]["gutter"]["measurement"]["samples"][0]["canonicalPx"] = 40.25
+            write_package(package, tokens)
+            (package / "design-tokens.css").write_text(":root { --color-accent: #FF385C; --spacing-gutter: 40.25px; --font-weight-body: 400; }", encoding="utf-8")
+            self.assertNotIn("40.25px", (package / "design-preview.html").read_text(encoding="utf-8"))
+            self.assertEqual(validate(package), [])
+
+    def test_validator_accepts_fractional_font_size_shown_exactly_in_preview(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp)
+            tokens = valid_tokens_v04()
+            tokens["typography"]["body"]["fontSize"] = "15.75px"
+            for sample in tokens["typography"]["body"]["measurement"]["samples"]:
+                sample["canonicalPx"] = 15.75
+            write_package(package, tokens)
+            (package / "design-tokens.css").write_text(":root { --color-accent: #FF385C; --spacing-gutter: 40px; --font-size-body: 15.75px; --font-weight-body: 400; }", encoding="utf-8")
+            self.assertIn("15.75px", (package / "design-preview.html").read_text(encoding="utf-8"))
+            self.assertFalse([e for e in validate(package) if "missing token value" in e])
 
     def test_validator_rejects_v04_without_normalization(self):
         with tempfile.TemporaryDirectory() as temp:

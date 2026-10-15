@@ -1,0 +1,12 @@
+{
+  "id": "01-baseline",
+  "description": "Control group: four screens, one device (390pt @3x), lossless PNG, one consistent design.",
+  "tests": ["token recall and precision on clean input", "system chrome and content-media exclusion"],
+  "captures": [
+    {"screen": "home", "profile": "iphone-390"},
+    {"screen": "detail", "profile": "iphone-390"},
+    {"screen": "form", "profile": "iphone-390"},
+    {"screen": "sheet", "profile": "iphone-390"}
+  ],
+  "expect": {}
+}

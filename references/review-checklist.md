@@ -1,9 +1,9 @@
 # Review checklist
 
-- Confirm every source has a detected App viewport whose width maps exactly to 390px.
-- Confirm spacing comes from edge subtraction, radii from contour fitting, and typography from local render fitting or local ink-height clustering rather than OCR-box substitution.
-- Confirm raw conversions retain 0.01px precision, selected fitted values use at most 0.25px precision, and no assumed grid was applied.
-- Confirm same-role samples aggregate only within the 1px@390 gate or remain a structured conflict.
+- Confirm every source has a detected App viewport and its own `pxPerPt` with a method; no image was scaled proportionally to a fixed width, and every `needsConfirmation` scale was confirmed by the user.
+- Confirm spacing comes from `measure_gaps.py` (inset padding of controls, stack gaps between blocks), never from vertical ink distances next to text, radii from `measure_shape.py` corner-area measurement on clean corners, and typography from `measure_text.py` font metrics on tight text runs rather than OCR-box substitution.
+- Confirm raw conversions retain 0.01pt precision and every spacing and radius token has `measured` and `normalized` layers from `normalize_values.py`, with no normalized value outside its uncertainty interval and no unhandled merge candidates.
+- Confirm same-role samples aggregate only within the 1pt gate or remain a structured conflict.
 - Confirm temporary reconstruction assets are absent from the final package.
 
 ## Source classification
@@ -18,7 +18,7 @@
 
 - Require at least one included `evidenceRef` for every emitted token.
 - For every typography sample, inspect the evidence highlight: it must cover one text run, not its parent input, card, sheet, button, or page. Require `subject: text`, `text.role`, and `text.scope: single-style-run` on that observation.
-- Confirm every typography token aggregates only one `text.role`; reject duplicated estimates, mixed content/counter/footnote evidence, samples more than `1px@390` apart, or samples with non-overlapping uncertainty intervals.
+- Confirm typography tokens are type-scale levels built by `normalize_values.py` from `text.metrics`: one per (size, weight), each listing its `roles`. Every text observation has `text.content`; a level is never split by role, and a text run that mixes styles is split before measuring.
 - Require a visible screenshot instance for every emitted component.
 - For every component specimen, compare its container, radius, title type, internal spacing, and primary action against its cited Page case. If those facts were not recorded, require an evidence-only plate rather than a generic reconstruction.
 - For every grouped control, require an explicit `activeTreatment`. Verify that its selected state matches the Page case; an underline is valid only when it is visibly observed.
@@ -27,6 +27,9 @@
 - Treat content imagery as component evidence only, never as a source of brand colors.
 
 ## Cross-screen review
+
+- Review every `inconsistencies` entry: the canonical value is on more screenshots, and the deviation is a one-screen slip. Ask the user only when the deviation could be intentional (for example a page-specific style).
+- Confirm color tokens list per-instance samples and that no color more than 5 ΔE00 from its canonical value was merged into it.
 
 - Count duplicates once.
 - Separate theme/platform/version variants and page exceptions from shared tokens.

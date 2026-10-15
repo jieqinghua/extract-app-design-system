@@ -1,0 +1,35 @@
+<style>
+.head { margin-top: var(--space-sm); }
+.search { margin-top: var(--space-md); height: 44px; display: flex; align-items: center; gap: var(--space-sm); padding: 0 var(--space-md); border-radius: var(--radius-input); background: var(--color-surface-subtle); }
+.glass { width: 16px; height: 16px; border: 2px solid var(--color-text-secondary); border-radius: 50%; }
+.chips { display: flex; gap: var(--space-sm); margin-top: var(--space-lg); }
+.chip { height: 36px; display: flex; align-items: center; padding: 0 var(--space-lg); border-radius: var(--radius-chip); background: var(--color-surface-subtle); }
+.chip.on { background: var(--color-primary); color: var(--color-surface); }
+.card { margin-top: var(--space-xl); overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-card); }
+.card .media { height: 120px; }
+.card-body { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-lg); }
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: calc(49px + var(--home-safe)); display: flex; padding-top: var(--space-sm); border-top: 1px solid var(--color-border); background: var(--color-surface); }
+.tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); color: var(--color-text-secondary); }
+.tabbar a i { width: 24px; height: 24px; border-radius: 6px; background: currentColor; }
+.tabbar a.on { color: var(--color-primary); }
+</style>
+<div class="status"><span>9:41</span><span class="bat"></span></div>
+<main class="page">
+  <h1 class="t-large-title head">探索</h1>
+  <div class="search"><i class="glass"></i><span class="t-body muted">搜索目的地</span></div>
+  <div class="chips">
+    <span class="chip on t-callout">全部</span><span class="chip t-callout">海边</span><span class="chip t-callout">山景</span><span class="chip t-callout">城市</span>
+  </div>
+  <article class="card">
+    <div class="media"></div>
+    <div class="card-body"><h2 class="t-title">海边小屋</h2><p class="t-caption muted">距离 12 公里 · 10月3日–8日</p><p class="t-body"><b>¥680</b> / 晚</p></div>
+  </article>
+  <article class="card">
+    <div class="media m2"></div>
+    <div class="card-body"><h2 class="t-title">山间木屋</h2><p class="t-caption muted">距离 48 公里 · 10月10日–12日</p></div>
+  </article>
+</main>
+<nav class="tabbar">
+  <a class="on"><i></i><span class="t-footnote">探索</span></a><a><i></i><span class="t-footnote">收藏</span></a><a><i></i><span class="t-footnote">行程</span></a><a><i></i><span class="t-footnote">我的</span></a>
+</nav>
+<div class="home-ind"></div>

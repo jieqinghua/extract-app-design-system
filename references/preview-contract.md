@@ -1,6 +1,6 @@
 # Preview contract
 
-Schema `0.4` Preview values come only from `design-tokens.json`. `px@390`, methods, uncertainty, and fit residuals are implementation evidence and remain in JSON/DESIGN.md rather than appearing under user-facing Preview token names. Temporary reconstructions and Pixelmatch diffs are QA inputs, not Preview content and not a second rule source.
+Schema `0.5` Preview values come only from `design-tokens.json`. Units, scales, methods, uncertainty, and fit residuals are implementation evidence and remain in JSON/DESIGN.md rather than appearing under user-facing Preview token names. Temporary reconstructions and Pixelmatch diffs are QA inputs, not Preview content and not a second rule source.
 
 Use this contract when generating or reviewing `design-preview.html`. Read [package-contract.md](package-contract.md) first. The Preview is a visual projection of `DESIGN.md` plus provenance, not a separate specification, raw extraction log, or reconstruction of the App.
 
@@ -30,7 +30,7 @@ Use this contract when generating or reviewing `design-preview.html`. Read [pack
 - Never introduce a product rule, component, state, principle, or pattern that is absent from `DESIGN.md`.
 
 - Render colors as swatches with role, value, evidence state, and visual sources.
-- Render typography in one compact comparison table with sample, family when known, size, evidence state, and visual sources. Do not show unavailable weight or line-height columns.
+- Render typography in one compact comparison table with sample, family when known, size (with measured weight, line height, and the roles that use the level beneath it), evidence state, and visual sources. Do not show unavailable weight or line-height columns.
 - Render spacing as one ordered comparison surface, not unrelated cards.
 - Merge equal numeric spacing values into one row unless separate semantic roles are visibly established; make token names non-wrapping when the row has enough horizontal space.
 - Render radius as an isolated single-component specimen. Do not render a phone, page scaffold, tabs, navigation, cards, or other unrelated controls for a radius token.

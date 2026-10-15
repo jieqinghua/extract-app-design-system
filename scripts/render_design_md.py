@@ -139,9 +139,12 @@ def render(data: dict) -> str:
     lines.append("")
 
     lines += ["## Typography", ""]
+    style_fields = ("fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "fontSizeRange")
     for key, item in data.get("typography", {}).items():
-        values = ", ".join(f"{name}=`{value}`" for name, value in item.items() if name not in {"evidence", "confidence", "evidenceRefs"})
-        lines += [marker(f"typography.{key}"), f"- **{key}**: {values} (`{item.get('evidence', 'unknown')}`)"]
+        values = ", ".join(f"{name}=`{item[name]}`" for name in style_fields if name in item)
+        roles = item.get("roles") if isinstance(item.get("roles"), list) else []
+        used = f" — used for {', '.join(str(role) for role in roles)}" if roles else ""
+        lines += [marker(f"typography.{key}"), f"- **{key}**: {values}{used} (`{item.get('evidence', 'unknown')}`)"]
     if not data.get("typography"): lines.append("- Not observed.")
     lines.append("")
 
@@ -192,8 +195,14 @@ def render(data: dict) -> str:
     lines += ["## Conflicts & Unknowns", ""]
     conflicts = data.get("conflicts", []) if isinstance(data.get("conflicts"), list) else []
     unknowns = data.get("unknowns", []) if isinstance(data.get("unknowns"), list) else []
-    if not conflicts and not unknowns:
+    drift = data.get("inconsistencies", []) if isinstance(data.get("inconsistencies"), list) else []
+    if not conflicts and not unknowns and not drift:
         lines.append("- No unresolved conflicts or unknowns.")
+    for item in drift:
+        if isinstance(item, dict):
+            seen = "; ".join(f"`{v.get('value')}` on {', '.join(v.get('screens', [])) or 'unknown screens'}"
+                             for v in item.get("variants", []) if isinstance(v, dict))
+            lines.append(f"- **Drift `{item.get('path', 'unknown')}`**: use `{item.get('canonical')}`; some screens deviate: {seen} (`{item.get('handling', 'recorded')}`)")
     for item in conflicts:
         if isinstance(item, dict): lines.append(f"- **Conflict `{item.get('path', item.get('id', 'unknown'))}`**: {localized(item.get('reason'), 'en')} (`{item.get('resolutionStatus', 'unknown')}`)")
     for item in unknowns:

@@ -6,7 +6,7 @@ Use this contract whenever creating, updating, or validating a package.
 
 `design-tokens.json` is the canonical structured model. Do not maintain product rules independently in multiple outputs.
 
-For schema `0.4`, all geometry is expressed as `px@390` and every dimensional token traces to instance measurements. `source.normalization` covers every screenshot and identifies the detected App viewport. Temporary reconstruction HTML, screenshots, and diffs are calibration artifacts and must not be copied into the package.
+For schema `0.5`, all geometry is expressed in logical points (`pt`) and every dimensional token traces to instance measurements. `source.normalization` covers every screenshot and records its detected App viewport and its own `pxPerPt` scale. Temporary reconstruction HTML, screenshots, and diffs are calibration artifacts and must not be copied into the package.
 
 - `DESIGN.md` is the complete normative projection for humans and coding agents.
 - `design-preview.html` is the visual projection of the same normative model.

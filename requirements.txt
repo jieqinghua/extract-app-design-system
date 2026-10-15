@@ -1,0 +1,5 @@
+# Python >= 3.9
+# Needed by detect_scale.py (home-indicator anchor), normalize_units.py (color sampling, temporary assets),
+# measure_shape.py, measure_text.py, and the test suite.
+Pillow>=9.1
+numpy>=1.21

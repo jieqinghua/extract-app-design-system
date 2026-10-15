@@ -1,0 +1,18 @@
+{
+  "id": "02-mixed-devices",
+  "description": "Same design captured on five device profiles with different logical widths, pixel densities and one resized lossy JPEG.",
+  "tests": [
+    "per-image scale detection (px per pt) instead of proportional scaling to one width",
+    "fixed tokens stay identical across 375/390/412/430pt widths",
+    "resized image whose pixel width (828) collides with a different device (414pt @2x)",
+    "JPEG compression noise does not create extra colors"
+  ],
+  "captures": [
+    {"screen": "home", "profile": "iphone-se"},
+    {"screen": "detail", "profile": "iphone-390"},
+    {"screen": "form", "profile": "iphone-430"},
+    {"screen": "sheet", "profile": "android-412"},
+    {"screen": "home", "profile": "iphone-393", "resizeWidth": 828, "format": "jpeg", "quality": 75}
+  ],
+  "expect": {}
+}

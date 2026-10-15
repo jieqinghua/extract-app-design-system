@@ -24,6 +24,7 @@ header { display:flex; justify-content:space-between; gap:24px; align-items:flex
 .header-actions { display:flex; align-items:center; gap:10px; }
 h1,h2,h3 { margin:0; letter-spacing:-.02em; } h1 { font-size:clamp(28px,5vw,46px); line-height:1.08; } h2 { font-size:20px; margin-bottom:14px; }
 p { margin:6px 0; color:var(--muted); }
+.type-meta { margin-top:2px; color:var(--muted); font-size:12px; }
 .eyebrow { margin:0 0 8px; color:var(--viewer); font-size:11px; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
 .status,.badge { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:999px; white-space:nowrap; font-weight:700; }
 .status { padding:6px 12px; background:var(--panel); }
@@ -142,11 +143,13 @@ section { margin-top:32px; }
 .specimen-group[data-item-count="6"][data-structure="label-only"] .specimen-item span { overflow:visible; text-overflow:clip; font-size:9px; letter-spacing:-.04em; }
 .specimen-group[data-structure="icon-label"] .specimen-item,.specimen-group[data-structure="icon-only"] .specimen-item { grid-template-rows:18px auto; }
 .specimen-item { position:relative; display:grid; justify-items:center; gap:5px; min-height:42px; }
-.specimen-item i { width:16px; height:16px; border-radius:5px; background:#c7cbd0; }.specimen-item span { color:#7a8189; font-size:11px; line-height:1; white-space:nowrap; }.specimen-item.is-active i { background:var(--specimen-accent); }.specimen-item.is-active span { color:var(--specimen-accent); font-weight:700; }.specimen-item.is-active[data-active-treatment="underline"]:after { content:""; position:absolute; bottom:0; width:30px; height:2px; border-radius:2px; background:var(--specimen-accent); }.specimen-item.is-active[data-active-treatment="fill"] { background:var(--specimen-active-bg); border-radius:var(--specimen-radius); }.specimen-item.is-active[data-active-treatment="border"] { background:var(--specimen-active-bg); border:var(--specimen-active-border-width) solid var(--specimen-active-border); border-radius:var(--specimen-radius); }
-.specimen-chip-group { width:100%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }.specimen-chip { min-width:0; min-height:38px; display:grid; place-items:center; padding:0 7px; border:2px solid transparent; border-radius:var(--chip-radius); background:var(--chip-inactive-bg); color:var(--chip-inactive-color); font:600 10px/1.2 ui-sans-serif,system-ui,sans-serif; text-align:center; }.specimen-chip.is-active[data-active-treatment="border"] { border-color:var(--chip-active-border); background:var(--chip-active-bg); color:var(--chip-active-color); }.specimen-chip.is-active[data-active-treatment="fill"] { background:var(--chip-active-bg); color:var(--chip-active-color); }.specimen-chip.is-active[data-active-treatment="underline"] { text-decoration:underline 2px solid currentColor; text-underline-offset:5px; }
+.specimen-item i { width:16px; height:16px; border-radius:5px; background:#c7cbd0; }.specimen-item span { color:#7a8189; font-size:11px; line-height:1; white-space:nowrap; }.specimen-item.is-active i { background:var(--specimen-accent); }.specimen-item.is-active span { color:var(--specimen-accent); font-weight:var(--specimen-active-weight,inherit); }.specimen-item.is-active[data-active-treatment="underline"]:after { content:""; position:absolute; bottom:0; width:30px; height:2px; border-radius:2px; background:var(--specimen-accent); }.specimen-item.is-active[data-active-treatment="fill"] { background:var(--specimen-active-bg); border-radius:var(--specimen-radius); }.specimen-item.is-active[data-active-treatment="border"] { background:var(--specimen-active-bg); border:var(--specimen-active-border-width) solid var(--specimen-active-border); border-radius:var(--specimen-radius); }
+.specimen-chip-group { width:100%; display:flex; flex-wrap:wrap; gap:var(--chip-gap,8px); }.specimen-chip-group[data-layout="row"],.specimen-chip-group[data-layout="scroll"] { flex-wrap:nowrap; overflow:hidden; }.specimen-chip { flex:none; min-width:0; min-height:38px; display:grid; place-items:center; padding:0 var(--chip-padding,12px); border:2px solid transparent; border-radius:var(--chip-radius); background:var(--chip-inactive-bg); color:var(--chip-inactive-color); font:600 10px/1.2 ui-sans-serif,system-ui,sans-serif; text-align:center; }.specimen-chip.is-active[data-active-treatment="border"] { border-color:var(--chip-active-border); background:var(--chip-active-bg); color:var(--chip-active-color); }.specimen-chip.is-active[data-active-treatment="fill"] { background:var(--chip-active-bg); color:var(--chip-active-color); }.specimen-chip.is-active[data-active-treatment="underline"] { text-decoration:underline 2px solid currentColor; text-underline-offset:5px; }
 .specimen-card { width:min(100%,240px); overflow:hidden; background:#fff; }.specimen-card-media { height:90px; background:#d9dde2; }.specimen-card-copy { display:grid; gap:7px; padding:12px; }.specimen-card-copy i { display:block; height:7px; border-radius:6px; background:#c9ced4; }.specimen-card-copy i:last-child { width:60%; }
 .specimen-sheet { width:min(100%,250px); align-self:end; padding:12px; background:#fff; }.specimen-sheet:before { content:""; display:block; width:34px; height:3px; margin:0 auto 14px; border-radius:3px; background:#c5c7ca; }.specimen-sheet i { display:block; height:26px; margin:8px 0; border-radius:9px; background:#e7eaed; }
 .specimen-sheet-stage { align-self:end; width:100%; height:100%; display:grid; align-items:end; padding:14px; background:rgba(24,34,48,.32); }.specimen-sheet-frame { width:100%; padding:12px 12px 10px; background:#fff; }.specimen-sheet-header { display:grid; grid-template-columns:24px 1fr 24px; align-items:center; min-height:28px; }.specimen-sheet-title { color:#141414; text-align:center; line-height:1.2; }.specimen-sheet-close { width:22px; height:22px; padding:0; border:0; background:transparent; color:#141414; font:24px/18px ui-sans-serif,system-ui,sans-serif; }.specimen-sheet-rows { display:grid; gap:7px; margin:10px 0; }.specimen-sheet-choice-row,.specimen-sheet-ratio-row { display:grid; gap:5px; }.specimen-sheet-choice-row { grid-template-columns:repeat(2,minmax(0,1fr)); }.specimen-sheet-ratio-row { grid-template-columns:repeat(5,minmax(0,1fr)); }.specimen-sheet-choice,.specimen-sheet-ratio { min-height:32px; display:grid; place-items:center; border:2px solid transparent; background:#f4f4f4; color:#141414; font:600 10px/1 ui-sans-serif,system-ui,sans-serif; }.specimen-sheet-ratio { min-height:42px; gap:3px; padding:4px 1px; }.specimen-sheet-ratio i { width:12px; height:12px; border:1.5px solid currentColor; border-radius:3px; }.specimen-sheet-choice.is-active,.specimen-sheet-ratio.is-active { border-color:#141414; background:#fff; }.specimen-sheet-outline { width:42%; height:28px; border:1.5px solid #141414; border-radius:8px; background:#fff; color:#141414; font:600 10px/1 ui-sans-serif,system-ui,sans-serif; }.specimen-sheet-action { width:100%; height:32px; margin-top:8px; border:0; color:#fff; font:600 11px/1 ui-sans-serif,system-ui,sans-serif; }
+.specimen-sheet-grabber { display:block; width:36px; height:4px; margin:0 auto 10px; border-radius:3px; background:var(--grabber,#d0d4d9); }.specimen-sheet-radio-row { display:flex; align-items:center; justify-content:space-between; min-height:30px; padding:0 2px; border-bottom:1px solid #eef0f2; font-size:12px; color:#141414; }.specimen-sheet-radio-row i { width:14px; height:14px; border-radius:50%; border:2px solid #d0d4d9; }.specimen-sheet-radio-row.is-active i { border:5px solid var(--radio-accent,#141414); }
+.specimen-field.has-border { border:var(--field-border-width,1px) solid var(--field-border,#d0d4d9); }.specimen-field.no-icon i { display:none; }
 .specimen-icon-button { width:44px; height:44px; border:0; color:#fff; font-size:20px; }
 .preview-key { margin-top:9px; font-size:12px; color:var(--muted); text-align:center; }
 .issue-list { margin:0; padding-left:18px; color:var(--muted); } .issue-list li { margin:8px 0; }
@@ -294,6 +297,19 @@ def measurement_summary(item: Any) -> str:
     return ""
 
 
+def type_details(item: dict) -> str:
+    """Weight, line height and usage under the size, only when they were measured."""
+    parts = []
+    if item.get("fontWeight") not in (None, "unknown"):
+        parts.append(f'{ui("字重","Weight")} {esc(item["fontWeight"])}')
+    if item.get("lineHeight") not in (None, "unknown"):
+        parts.append(f'{ui("行高","Line height")} {esc(item["lineHeight"])}')
+    roles = item.get("roles") if isinstance(item.get("roles"), list) else []
+    if roles:
+        parts.append(f'{ui("用于","Used for")} {esc(", ".join(str(r) for r in roles))}')
+    return "".join(f'<div class="type-meta">{part}</div>' for part in parts)
+
+
 def rounded_dimension(value: Any) -> str:
     """Format user-facing px values as whole pixels without changing evidence."""
     text = str(value).strip()
@@ -429,6 +445,7 @@ def has_complete_specimen(kind: str, props: dict) -> bool:
     if kind == "button" and props.get("appearance") == "chip-group":
         return all(key in props for key in ("visibleItemCount", "itemStructure", "itemLayout", "activeIndex", "activeTreatment", "visibleLabels"))
     if kind == "sheet":
+        # headerAction may be "none" or "grabber": only a recorded "close" draws a close button.
         return (
             props.get("presentation") in {"bottom-sheet", "dialog"}
             and isinstance(props.get("backdropVisible"), bool)
@@ -449,7 +466,8 @@ def specimen_group_item(index: int, structure: str, labels: list, active_index: 
         label_markup = bilingual(label_value) if isinstance(label_value, dict) else esc(label_value)
         parts += f'<span>{label_markup}</span>'
     active = index == active_index
-    return f'<div class="specimen-item{" is-active" if active else ""}"{" data-active-treatment=\"" + esc(active_treatment) + "\"" if active else ""}>{parts}</div>'
+    treatment_attr = f' data-active-treatment="{esc(active_treatment)}"' if active else ""
+    return f'<div class="specimen-item{" is-active" if active else ""}"{treatment_attr}>{parts}</div>'
 
 
 def sheet_specimen_row(row: dict) -> str:
@@ -464,6 +482,8 @@ def sheet_specimen_row(row: dict) -> str:
         return f'<div class="specimen-sheet-ratio-row">{choices}</div>'
     if kind == "outline-action":
         return f'<button class="specimen-sheet-outline" type="button">{esc(row.get("label", ""))}</button>'
+    if kind == "radio-list":
+        return "".join(f'<div class="specimen-sheet-radio-row{" is-active" if index == active_index else ""}"><span>{esc(value)}</span><i></i></div>' for index, value in enumerate(labels[:5]))
     return ""
 
 
@@ -489,8 +509,12 @@ def component_specimen(kind: str, label: Any, props: dict) -> str:
             active_background = safe_css(props.get("activeBackgroundColor", "#fff"), "#fff")
             inactive_background = safe_css(props.get("backgroundColor", "#f4f4f4"), "#f4f4f4")
             active_border = safe_css(props.get("activeBorderColor", "#222"), "#222")
-            items = "".join(f'<div class="specimen-chip{" is-active" if index == active_index else ""}"{" data-active-treatment=\"" + esc(active_treatment) + "\"" if index == active_index else ""}>{bilingual(labels[index]) if index < len(labels) and isinstance(labels[index], dict) else esc(labels[index]) if index < len(labels) else ordinal_label(index)}</div>' for index in range(count))
-            return f'<div class="component-specimen"><div class="specimen-chip-group" style="--chip-radius:{esc(radius)};--chip-inactive-bg:{esc(inactive_background)};--chip-active-bg:{esc(active_background)};--chip-active-border:{esc(active_border)};--chip-active-color:{esc(active_color)};--chip-inactive-color:{esc(text_color)}">{items}</div></div>'
+            treatment_attr = f' data-active-treatment="{esc(active_treatment)}"'
+            layout = str(props.get("itemLayout", "wrap"))
+            chip_padding = safe_css(props.get("paddingX", "12px"), "12px")
+            chip_gap = safe_css(props.get("gap", "8px"), "8px")
+            items = "".join(f'<div class="specimen-chip{" is-active" if index == active_index else ""}"{treatment_attr if index == active_index else ""}>{bilingual(labels[index]) if index < len(labels) and isinstance(labels[index], dict) else esc(labels[index]) if index < len(labels) else ordinal_label(index)}</div>' for index in range(count))
+            return f'<div class="component-specimen"><div class="specimen-chip-group" data-layout="{esc(layout)}" style="--chip-padding:{esc(chip_padding)};--chip-gap:{esc(chip_gap)};--chip-radius:{esc(radius)};--chip-inactive-bg:{esc(inactive_background)};--chip-active-bg:{esc(active_background)};--chip-active-border:{esc(active_border)};--chip-active-color:{esc(active_color)};--chip-inactive-color:{esc(text_color)}">{items}</div></div>'
         if kind == "icon-button" or appearance == "icon-only":
             if icon == "menu":
                 icon_markup = '<span class="specimen-icon icon-menu" aria-hidden="true"><i></i><i></i><i></i></span>'
@@ -503,7 +527,13 @@ def component_specimen(kind: str, label: Any, props: dict) -> str:
             return f'<div class="component-specimen"><button class="specimen-button specimen-button-icon" aria-label="{esc(label_text)}" style="background:{esc(background)};color:{esc(icon_color)};border-radius:{esc(radius)}">{icon_markup}</button></div>'
         return f'<div class="component-specimen"><button class="specimen-button" style="background:{esc(background)};color:{esc(text_color)};border-radius:{esc(radius)}">{esc(label_text)}</button></div>'
     if kind in {"search", "input"}:
-        return f'<div class="component-specimen"><div class="specimen-field" style="background:{esc(background)};border-radius:{esc(radius)};{shadow}"><i></i><span>{esc(label_text)}</span></div></div>'
+        # Draw only recorded anatomy: a leading search icon and a border must be observed.
+        classes = "specimen-field" + ("" if props.get("leadingIcon") == "search" else " no-icon")
+        border = ""
+        if props.get("borderColor"):
+            classes += " has-border"
+            border = f'--field-border:{esc(safe_css(props["borderColor"], "#d0d4d9"))};--field-border-width:{esc(safe_css(props.get("borderWidth", "1px"), "1px"))};'
+        return f'<div class="component-specimen"><div class="{classes}" style="background:{esc(background)};border-radius:{esc(radius)};{border}{shadow}"><i></i><span>{esc(label_text)}</span></div></div>'
     if kind in {"tab", "navigation"}:
         count = int(props["visibleItemCount"])
         structure = str(props["itemStructure"])
@@ -516,7 +546,8 @@ def component_specimen(kind: str, label: Any, props: dict) -> str:
         inactive_color = safe_css(props.get("inactiveColor", "#98a2b3"), "#98a2b3")
         active_border = safe_css(props.get("activeBorderColor", active_color), active_color)
         active_border_width = safe_css(props.get("activeBorderWidth", "2px"), "2px")
-        return f'<div class="component-specimen"><div class="specimen-group" data-structure="{esc(structure)}" data-item-count="{count}" style="grid-template-columns:repeat({count},minmax(0,1fr));background:{esc(background)};--specimen-radius:{esc(radius)};--specimen-accent:{esc(active_color)};--specimen-active-bg:{esc(active_background)};--specimen-active-border:{esc(active_border)};--specimen-active-border-width:{esc(active_border_width)};--specimen-inactive:{esc(inactive_color)}">{items}</div></div>'
+        active_weight = f"--specimen-active-weight:{esc(safe_css(props['activeFontWeight'], 'inherit'))};" if props.get("activeFontWeight") else ""
+        return f'<div class="component-specimen"><div class="specimen-group" data-structure="{esc(structure)}" data-item-count="{count}" style="{active_weight}grid-template-columns:repeat({count},minmax(0,1fr));background:{esc(background)};--specimen-radius:{esc(radius)};--specimen-accent:{esc(active_color)};--specimen-active-bg:{esc(active_background)};--specimen-active-border:{esc(active_border)};--specimen-active-border-width:{esc(active_border_width)};--specimen-inactive:{esc(inactive_color)}">{items}</div></div>'
     if kind == "sheet":
         title = localized(props.get("title"), "zh-CN", localized(label, "zh-CN", ""))
         action = localized(props.get("primaryActionLabel"), "zh-CN", "确认")
@@ -528,7 +559,10 @@ def component_specimen(kind: str, label: Any, props: dict) -> str:
         action_radius = safe_css(props.get("primaryActionRounded", "12px"), "12px")
         rows = "".join(sheet_specimen_row(row) for row in props.get("specimenRows", []) if isinstance(row, dict))
         backdrop = "rgba(24,34,48,.32)" if props.get("backdropVisible") else "transparent"
-        return f'<div class="component-specimen"><div class="specimen-sheet-stage" style="background:{backdrop}"><div class="specimen-sheet-frame" style="border-radius:{esc(dialog_radius)} {esc(dialog_radius)} 0 0"><div class="specimen-sheet-header"><span></span><strong class="specimen-sheet-title" style="font-size:{esc(title_size)};font-weight:{esc(title_weight)}">{esc(title)}</strong><button class="specimen-sheet-close" type="button" aria-label="{esc(props.get("headerAction", "close"))}">×</button></div><div class="specimen-sheet-rows">{rows}</div><button class="specimen-sheet-action" type="button" style="background:{esc(action_background)};color:{esc(action_color)};border-radius:{esc(action_radius)}">{esc(action)}</button></div></div></div>'
+        close = f'<button class="specimen-sheet-close" type="button" aria-label="close">×</button>' if props.get("headerAction") == "close" else "<span></span>"
+        grabber = '<i class="specimen-sheet-grabber"></i>' if props.get("grabberVisible") else ""
+        accent = f"--radio-accent:{esc(safe_css(props['selectionColor'], '#141414'))};" if props.get("selectionColor") else ""
+        return f'<div class="component-specimen"><div class="specimen-sheet-stage" style="background:{backdrop}"><div class="specimen-sheet-frame" style="{accent}border-radius:{esc(dialog_radius)} {esc(dialog_radius)} 0 0">{grabber}<div class="specimen-sheet-header"><span></span><strong class="specimen-sheet-title" style="font-size:{esc(title_size)};font-weight:{esc(title_weight)}">{esc(title)}</strong>{close}</div><div class="specimen-sheet-rows">{rows}</div><button class="specimen-sheet-action" type="button" style="background:{esc(action_background)};color:{esc(action_color)};border-radius:{esc(action_radius)}">{esc(action)}</button></div></div></div>'
     if kind == "card":
         return ""
     return ""
@@ -595,7 +629,7 @@ def component_preview_variant(key: str, variant_key: str, item: dict, data: dict
     reason = ""
     if kind in {"tab", "navigation"}:
         count = props.get("visibleItemCount"); structure = props.get("itemStructure")
-        if not isinstance(count, int) or isinstance(count, bool) or count < 2 or structure not in {"icon-label", "label-only", "icon-only"} or props.get("activeTreatment") not in {"border", "fill", "underline", "none"}:
+        if not isinstance(count, int) or isinstance(count, bool) or count < 2 or structure not in {"icon-label", "label-only", "icon-only"} or props.get("activeTreatment") not in {"border", "fill", "underline", "tint", "none"}:
             reason = ui("缺少可见项目数量、项目结构或选中态证据，因此不生成完整分组控件。", "Visible item count, item structure, or selected-state evidence is missing; no grouped control is generated.")
     if not reason and not has_complete_specimen(kind, props):
         reason = ui("未记录足以忠实重绘的组件结构，因此仅保留页面案例证据。", "The recorded properties do not support a faithful specimen; only page-case evidence is shown.")
@@ -672,7 +706,7 @@ def render(data: dict, asset_urls: dict[str,str] | None = None) -> str:
         if str(font_size).lower()=="unknown" and item.get("fontSizeRange"): font_size=f'unknown · {item["fontSizeRange"]}'
         family=item.get("fontFamily","unknown")
         family_value = ui("未确认","Unconfirmed") if str(family).lower() == "unknown" else f'<code>{esc(family)}</code>'
-        type_rows.append(f'<tr data-design-path="typography.{esc(key)}"><td><strong>{esc(key)}</strong><br>{evidence_badge(item)}</td><td><div class="type-sample" style="{esc(styles)}">{ui("设计规范示例文字","Design system sample text")}</div></td><td>{family_value}</td><td><code>{esc(font_size)}</code></td><td>{evidence_sources(item,observations,asset_urls,"type-"+key,dimensions)}</td></tr>')
+        type_rows.append(f'<tr data-design-path="typography.{esc(key)}"><td><strong>{esc(key)}</strong><br>{evidence_badge(item)}</td><td><div class="type-sample" style="{esc(styles)}">{ui("设计规范示例文字","Design system sample text")}</div></td><td>{family_value}</td><td><code>{esc(font_size)}</code>{type_details(item)}</td><td>{evidence_sources(item,observations,asset_urls,"type-"+key,dimensions)}</td></tr>')
     if not type_rows: type_rows.append(f'<tr><td colspan="5">{ui("未记录有证据的字体 token。","No evidence-backed typography tokens recorded.")}</td></tr>')
 
     spacing_rows=[]

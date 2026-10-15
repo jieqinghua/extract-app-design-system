@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Normalize screenshot evidence and measurements to a 390px App viewport.
+"""Normalize screenshot evidence and measurements to logical points (pt / dp / CSS px).
+
+Every image gets its own scale (`pxPerPt`, from detect_scale.py or a user
+confirmation), so screenshots from 375pt, 390pt and 430pt devices produce the
+same token values. Schema 0.5 stores canonical geometry in `pt`; the `*Px` field
+names (canonicalPx, canonicalBoundsPx, uncertaintyPx) are kept for compatibility
+and hold values in the package's canonical unit.
 
 The script is deliberately local-first. It enriches a token model with raw and
 canonical observation bounds, can create temporary normalized source images and
@@ -16,8 +22,14 @@ import statistics
 from pathlib import Path
 from typing import Any, Iterable
 
-CANONICAL_VIEWPORT_WIDTH = 390.0
-DIMENSION_UNIT = "px@390"
+try:
+    from .detect_scale import detect_scale
+except ImportError:
+    from detect_scale import detect_scale
+
+DIMENSION_UNIT = "pt"
+SCHEMA_VERSION = "0.5"
+EDGE_UNCERTAINTY_PX = 0.5   # crisp edge in a lossless capture
 
 
 def rounded(value: float, digits: int = 2) -> float:
@@ -25,10 +37,11 @@ def rounded(value: float, digits: int = 2) -> float:
     return 0.0 if result == -0.0 else result
 
 
-def canonical_scale(viewport_width_px: float, canonical_width: float = CANONICAL_VIEWPORT_WIDTH) -> float:
-    if not isinstance(viewport_width_px, (int, float)) or isinstance(viewport_width_px, bool) or viewport_width_px <= 0:
-        raise ValueError("viewport width must be a positive number")
-    return canonical_width / float(viewport_width_px)
+def canonical_scale(px_per_pt: float) -> float:
+    """Multiply source pixels by this to get logical points."""
+    if not isinstance(px_per_pt, (int, float)) or isinstance(px_per_pt, bool) or px_per_pt <= 0:
+        raise ValueError("pxPerPt must be a positive number")
+    return 1.0 / float(px_per_pt)
 
 
 def bounds_from_normalized(bounds: dict[str, Any], width: float, height: float) -> dict[str, float]:
@@ -85,7 +98,12 @@ def detect_horizontal_app_viewport(image: dict[str, Any], observations: Iterable
     }
 
 
-def normalization_for(data: dict[str, Any]) -> dict[str, Any]:
+def normalization_for(data: dict[str, Any], source_dir: Path | None = None, confirmed: dict[str, float] | None = None) -> dict[str, Any]:
+    """Build source.normalization: one App viewport and one pxPerPt per image.
+
+    Precedence for the scale: a user-confirmed value, then an existing explicit
+    value in the model, then detect_scale.py on the source image.
+    """
     source = data.get("source", {})
     images = source.get("images", []) if isinstance(source, dict) else []
     observations = source.get("observations", []) if isinstance(source, dict) else []
@@ -95,32 +113,48 @@ def normalization_for(data: dict[str, Any]) -> dict[str, Any]:
         for item in existing.get("viewports", [])
         if isinstance(item, dict) and item.get("file")
     } if isinstance(existing, dict) else {}
+    confirmed = confirmed or {}
     viewports = []
     for image in images:
         if not isinstance(image, dict) or not image.get("file") or not image.get("width") or not image.get("height"):
             continue
-        viewport = dict(existing_by_file.get(str(image["file"])) or detect_horizontal_app_viewport(image, observations))
-        viewport_width = float(viewport.get("rawBoundsPx", viewport).get("width", image["width"]))
-        raw_bounds = viewport.get("rawBoundsPx") if isinstance(viewport.get("rawBoundsPx"), dict) else {
-            key: viewport[key] for key in ("x", "y", "width", "height")
-        }
-        scale = canonical_scale(viewport_width)
-        viewports.append({
-            "file": image["file"],
-            "rawBoundsPx": {key: rounded(raw_bounds[key]) for key in ("x", "y", "width", "height")},
+        filename = str(image["file"])
+        previous = existing_by_file.get(filename) or {}
+        viewport = previous.get("rawBoundsPx") if isinstance(previous.get("rawBoundsPx"), dict) else None
+        detected_viewport = detect_horizontal_app_viewport(image, observations)
+        raw_bounds = {key: float((viewport or detected_viewport)[key]) for key in ("x", "y", "width", "height")}
+        entry: dict[str, Any] = {
+            "file": filename,
+            "rawBoundsPx": {key: rounded(value) for key, value in raw_bounds.items()},
             "sourceWidthPx": image["width"],
             "sourceHeightPx": image["height"],
-            "scale": rounded(scale, 8),
-            "method": viewport.get("method", "explicit"),
-            "confidence": viewport.get("confidence", 1),
-            **({"evidenceRef": viewport["evidenceRef"]} if viewport.get("evidenceRef") else {}),
-        })
-    return {"canonicalViewportWidth": 390, "unit": DIMENSION_UNIT, "viewports": viewports}
+        }
+        if filename in confirmed:
+            entry.update({"pxPerPt": float(confirmed[filename]), "method": "user-confirmed", "confidence": 1, "needsConfirmation": False})
+        elif isinstance(previous.get("pxPerPt"), (int, float)) and previous.get("method") != "unresolved":
+            entry.update({key: previous[key] for key in ("pxPerPt", "method", "confidence", "needsConfirmation", "candidates", "notes") if key in previous})
+        elif source_dir is not None and (source_dir / filename).is_file():
+            result = detect_scale(source_dir / filename, raw_bounds)
+            entry.update({key: result[key] for key in ("pxPerPt", "method", "confidence", "needsConfirmation", "candidates", "notes")})
+        else:
+            entry.update({"pxPerPt": None, "method": "unresolved", "confidence": 0, "needsConfirmation": True,
+                          "notes": ["source image unavailable for scale detection"]})
+        if entry.get("pxPerPt"):
+            entry["scale"] = rounded(canonical_scale(entry["pxPerPt"]), 8)
+            entry["logicalWidthPt"] = rounded(raw_bounds["width"] / entry["pxPerPt"])
+        if "evidenceRef" in detected_viewport and viewport is None:
+            entry["evidenceRef"] = detected_viewport["evidenceRef"]
+        viewports.append(entry)
+    return {"unit": DIMENSION_UNIT, "viewports": viewports}
 
 
-def enrich_observations(data: dict[str, Any]) -> dict[str, Any]:
+def unresolved_scales(normalization: dict[str, Any]) -> list[dict[str, Any]]:
+    return [item for item in normalization.get("viewports", []) if item.get("needsConfirmation") or not item.get("pxPerPt")]
+
+
+def enrich_observations(data: dict[str, Any], source_dir: Path | None = None, confirmed: dict[str, float] | None = None) -> dict[str, Any]:
     source = data.setdefault("source", {})
-    source["normalization"] = normalization_for(data)
+    source["normalization"] = normalization_for(data, source_dir, confirmed)
     images = {str(item["file"]): item for item in source.get("images", []) if isinstance(item, dict) and item.get("file")}
     viewports = {str(item["file"]): item for item in source["normalization"]["viewports"]}
     for observation in source.get("observations", []):
@@ -129,13 +163,16 @@ def enrich_observations(data: dict[str, Any]) -> dict[str, Any]:
         image = images[str(observation["file"])]
         viewport_item = viewports[str(observation["file"])]
         raw = bounds_from_normalized(observation["bounds"], float(image["width"]), float(image["height"]))
-        canonical = canonicalize_bounds(raw, viewport_item["rawBoundsPx"], float(viewport_item["scale"]))
         observation["rawBoundsPx"] = raw
-        observation["canonicalBoundsPx"] = canonical
+        if not viewport_item.get("pxPerPt"):
+            observation.pop("canonicalBoundsPx", None)
+            continue
+        scale = float(viewport_item["scale"])
+        observation["canonicalBoundsPx"] = canonicalize_bounds(raw, viewport_item["rawBoundsPx"], scale)
         observation["measurement"] = {
             "unit": DIMENSION_UNIT,
             "method": "normalized-bounds-to-source-pixels",
-            "uncertaintyPx": rounded(max(float(viewport_item["scale"]), 0.01)),
+            "uncertaintyPx": rounded(max(EDGE_UNCERTAINTY_PX * scale, 0.01)),
         }
     return data
 
@@ -199,7 +236,7 @@ def fit_corner_radius(edge_offsets: Iterable[float], max_radius: float) -> dict[
     observed = [float(value) for value in edge_offsets]
     if len(observed) < 3:
         raise ValueError("at least three edge offsets are required")
-    candidates = [step / 4 for step in range(1, max(2, int(max_radius * 4) + 1))]
+    candidates = [step / 4 for step in range(0, max(2, int(max_radius * 4) + 1))]
     best_radius, best_error = 0.0, float("inf")
     for radius in candidates:
         predicted = [_circle_edge(radius, index) for index in range(len(observed))]
@@ -226,9 +263,12 @@ def write_temporary_assets(data: dict[str, Any], source_dir: Path, temp_dir: Pat
         bounds = viewport["rawBoundsPx"]
         image = Image.open(source_dir / filename).convert("RGB")
         crop = image.crop((int(bounds["x"]), int(bounds["y"]), int(bounds["x"] + bounds["width"]), int(bounds["y"] + bounds["height"])))
-        target_height = round(crop.height * 390 / crop.width)
-        normalized = crop.resize((390, target_height), Image.Resampling.LANCZOS)
-        output_name = Path(filename).stem + "-390.png"
+        if not viewport.get("pxPerPt"):
+            continue
+        target_width = round(crop.width / float(viewport["pxPerPt"]))
+        target_height = round(crop.height / float(viewport["pxPerPt"]))
+        normalized = crop.resize((target_width, target_height), Image.Resampling.LANCZOS)
+        output_name = Path(filename).stem + "-1x.png"
         normalized.save(temp_dir / output_name)
         overlays = []
         for observation in source.get("observations", []):
@@ -238,26 +278,46 @@ def write_temporary_assets(data: dict[str, Any], source_dir: Path, temp_dir: Pat
             overlays.append(
                 f'<span class="box" title="{observation.get("id", "")}" style="left:{box.get("x",0)}px;top:{box.get("y",0)}px;width:{box.get("width",0)}px;height:{box.get("height",0)}px"></span>'
             )
-        cards.append(f'<section><div class="stage" style="height:{target_height}px"><img src="{output_name}">{"".join(overlays)}</div></section>')
-    html = """<!doctype html><meta charset=utf-8><style>body{margin:0;background:#111;color:#fff;font:12px system-ui;display:flex;gap:24px;padding:24px;align-items:flex-start}.stage{position:relative;width:390px}.stage img{display:block;width:390px;height:auto}.box{position:absolute;border:1px solid #00aaff;background:#00aaff18;box-sizing:border-box}</style>""" + "".join(cards)
+        cards.append(f'<section><div class="stage" style="width:{target_width}px;height:{target_height}px"><img src="{output_name}">{"".join(overlays)}</div></section>')
+    html = """<!doctype html><meta charset=utf-8><style>body{margin:0;background:#111;color:#fff;font:12px system-ui;display:flex;gap:24px;padding:24px;align-items:flex-start}.stage{position:relative}.stage img{display:block;width:100%;height:auto}.box{position:absolute;border:1px solid #00aaff;background:#00aaff18;box-sizing:border-box}</style>""" + "".join(cards)
     (temp_dir / "measurement-overlay.html").write_text(html, encoding="utf-8")
 
 
+def parse_confirmed(values: list[str]) -> dict[str, float]:
+    confirmed = {}
+    for value in values:
+        name, _, scale = value.rpartition("=")
+        if not name or not scale:
+            raise SystemExit(f"--px-per-pt expects file=value, got {value}")
+        confirmed[name] = float(scale)
+    return confirmed
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("tokens", type=Path)
     parser.add_argument("--source-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--px-per-pt", action="append", default=[], metavar="FILE=VALUE",
+                        help="user-confirmed scale for one image, e.g. screen-05.jpg=2.107 (repeatable)")
     parser.add_argument("--temporary-dir", type=Path)
     args = parser.parse_args()
     data = json.loads(args.tokens.read_text(encoding="utf-8"))
-    data["version"] = "0.4"
-    enrich_observations(data)
+    data["version"] = SCHEMA_VERSION
+    enrich_observations(data, args.source_dir, parse_confirmed(args.px_per_pt))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     if args.temporary_dir:
         write_temporary_assets(data, args.source_dir, args.temporary_dir)
-    print(f"Wrote 390px-normalized schema 0.4 tokens to {args.output}")
+    for item in data["source"]["normalization"]["viewports"]:
+        scale = f"{item['pxPerPt']:.4f} px/pt ({item['logicalWidthPt']}pt wide)" if item.get("pxPerPt") else "unresolved"
+        print(f"{item['file']}: {scale} [{item['method']}]")
+    pending = unresolved_scales(data["source"]["normalization"])
+    if pending:
+        print("Scale needs user confirmation for: " + ", ".join(item["file"] for item in pending))
+        print("Ask which device took them, then rerun with --px-per-pt FILE=VALUE.")
+        return 2
+    print(f"Wrote schema {SCHEMA_VERSION} tokens in logical points to {args.output}")
     return 0
 
 

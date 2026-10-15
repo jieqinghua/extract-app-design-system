@@ -1,0 +1,54 @@
+{
+  "name": "Benchmark Stay App",
+  "unit": "pt",
+  "tokens": {
+    "colors": {
+      "primary": "#2F6FEB",
+      "text-primary": "#222222",
+      "text-secondary": "#6A6A6A",
+      "surface": "#FFFFFF",
+      "surface-subtle": "#F7F7F7",
+      "border": "#DDDDDD"
+    },
+    "spacing": {
+      "xs": 4,
+      "sm": 8,
+      "md": 12,
+      "lg": 16,
+      "xl": 24,
+      "xxl": 32
+    },
+    "rounded": {
+      "input": 8,
+      "button": 12,
+      "card": 16,
+      "sheet": 20,
+      "chip": "full"
+    },
+    "typography": {
+      "large-title": {"fontSize": 28, "fontWeight": 700, "lineHeight": 34},
+      "title": {"fontSize": 20, "fontWeight": 600, "lineHeight": 26},
+      "body": {"fontSize": 16, "fontWeight": 400, "lineHeight": 24},
+      "callout": {"fontSize": 15, "fontWeight": 600, "lineHeight": 20},
+      "caption": {"fontSize": 13, "fontWeight": 400, "lineHeight": 18},
+      "footnote": {"fontSize": 11, "fontWeight": 500, "lineHeight": 14}
+    }
+  },
+  "fullRadiusEquivalent": {"chip": 18},
+  "allowedExtraRounded": {
+    "6": "tab-bar icon placeholder corner (fixed in CSS, visible, not a spec token)",
+    "10": "radio button circle reported as a radius (20pt control)",
+    "2.5": "home indicator / grabber caps"
+  },
+  "allowedExtraColors": {
+    "#000000": "system status bar and home indicator ink",
+    "#999999": "scrim composite rgba(0,0,0,.4) over white; acceptable as a scrim token"
+  },
+  "profiles": {
+    "iphone-390": {"width": 390, "height": 844, "dpr": 3, "statusBar": 47, "homeSafe": 34},
+    "iphone-393": {"width": 393, "height": 852, "dpr": 3, "statusBar": 54, "homeSafe": 34},
+    "iphone-430": {"width": 430, "height": 932, "dpr": 3, "statusBar": 54, "homeSafe": 34},
+    "iphone-se": {"width": 375, "height": 667, "dpr": 2, "statusBar": 20, "homeSafe": 0},
+    "android-412": {"width": 412, "height": 915, "dpr": 2.625, "statusBar": 24, "homeSafe": 16}
+  }
+}

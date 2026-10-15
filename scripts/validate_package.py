@@ -13,10 +13,10 @@ from urllib.parse import quote
 
 try:
     from .render_design_md import render as render_design_md
-    from .render_preview import render as render_preview
+    from .render_preview import render as render_preview, rounded_dimension
 except ImportError:
     from render_design_md import render as render_design_md
-    from render_preview import render as render_preview
+    from render_preview import render as render_preview, rounded_dimension
 
 
 REQUIRED_FILES = {
@@ -52,7 +52,10 @@ EVIDENCE = {"measured", "inferred", "confirmed", "unknown"}
 GROUPS = ("colors", "typography", "spacing", "rounded", "elevation", "components")
 OBSERVATION_KINDS = {"app-ui", "system-ui", "device-frame", "watermark", "mobbin-footer", "content-media", "unknown"}
 SUPPORTED_COMPONENT_KINDS = {"button", "search", "input", "tab", "card", "icon-button", "navigation", "sheet"}
-DIMENSION_UNIT = "px@390"
+VERSIONS = ("0.1", "0.2", "0.3", "0.4", "0.5")
+MEASURED_VERSIONS = {"0.4", "0.5"}
+CURRENT_VERSION = "0.5"
+DIMENSION_UNITS = {"0.4": "px@390", "0.5": "pt"}
 
 
 def group_tokens(tokens: dict):
@@ -97,12 +100,12 @@ def pixel_bounds_are_valid(bounds: Any, allow_negative_origin: bool = False) -> 
     return origin_valid and width > 0 and height > 0
 
 
-def validate_dimension_measurement(item: dict, path: str, refs: list[str], observations_by_id: dict[str, dict], errors: list[str], typography: bool = False) -> None:
-    if item.get("unit") != DIMENSION_UNIT:
-        errors.append(f"{path}.unit must be {DIMENSION_UNIT}")
+def validate_dimension_measurement(item: dict, path: str, refs: list[str], observations_by_id: dict[str, dict], errors: list[str], unit: str, typography: bool = False) -> None:
+    if item.get("unit") != unit:
+        errors.append(f"{path}.unit must be {unit}")
     measurement = item.get("measurement")
     if not isinstance(measurement, dict):
-        errors.append(f"{path}.measurement is required for schema 0.4 dimensions")
+        errors.append(f"{path}.measurement is required for measured dimensions")
         return
     samples = measurement.get("samples")
     if not isinstance(samples, list) or not samples:
@@ -141,10 +144,74 @@ def validate_dimension_measurement(item: dict, path: str, refs: list[str], obser
     if residual is not None and (not isinstance(residual, (int, float)) or isinstance(residual, bool) or residual < 0):
         errors.append(f"{path}.measurement.fitResidualPx must be non-negative")
     if typography and residual is not None and residual > 1.5:
-        errors.append(f"{path}.measurement.fitResidualPx exceeds the 1.5px@390 typography gate")
+        errors.append(f"{path}.measurement.fitResidualPx exceeds the 1.5{unit} typography gate")
 
 
-def validate_typography_text_evidence(item: dict, path: str, refs: list[str], observations_by_id: dict[str, dict], errors: list[str]) -> None:
+def validate_normalized_value(item: dict, path: str, errors: list[str], field: str = "value") -> None:
+    """Schema 0.5: a tidy value may only come from inside the measured uncertainty interval."""
+    measured, normalized = item.get("measured"), item.get("normalized")
+    if not isinstance(measured, dict) or not isinstance(normalized, dict):
+        errors.append(f"{path} requires measured and normalized layers; run normalize_values.py")
+        return
+    m_value, uncertainty, n_value = measured.get("value"), measured.get("uncertainty"), normalized.get("value")
+    if not isinstance(m_value, (int, float)) or not isinstance(uncertainty, (int, float)):
+        errors.append(f"{path}.measured requires numeric value and uncertainty")
+        return
+    if not isinstance(normalized.get("rule"), str) or not normalized.get("rule"):
+        errors.append(f"{path}.normalized.rule must name the snapping rule")
+    if n_value == "full":
+        if item.get("value") != "9999px":
+            errors.append(f"{path}.value must be 9999px for a full radius")
+        return
+    if not isinstance(n_value, (int, float)) or isinstance(n_value, bool):
+        errors.append(f"{path}.normalized.value must be a number or full")
+        return
+    if isinstance(measured.get("controlHeightsPt"), list) and n_value == "full":
+        return
+    if abs(n_value - m_value) > max(0.5, uncertainty) + 1e-6:
+        errors.append(f"{path}.normalized.value {n_value} is outside the measured interval {m_value} ± {max(0.5, uncertainty)}; do not move a value further than its uncertainty")
+    value = re.fullmatch(r"(-?\d+(?:\.\d+)?)px", str(item.get(field, "")))
+    if not value or abs(float(value.group(1)) - n_value) > 1e-6:
+        errors.append(f"{path}.{field} must equal the normalized value ({n_value}px)")
+
+
+def validate_color_samples(item: dict, path: str, refs: list[str], errors: list[str]) -> None:
+    """Schema 0.5: a measured color lists the sampled value of every instance."""
+    if item.get("evidence") != "measured":
+        return
+    measurement = item.get("measurement")
+    samples = measurement.get("samples") if isinstance(measurement, dict) else None
+    if not isinstance(samples, list) or not samples:
+        errors.append(f"{path}.measurement.samples must list each sampled instance ({{evidenceRef, value}}) for a measured color")
+        return
+    for index, sample in enumerate(samples):
+        if not isinstance(sample, dict) or not re.fullmatch(r"#?[0-9A-Fa-f]{6}", str(sample.get("value", ""))):
+            errors.append(f"{path}.measurement.samples[{index}].value must be a #RRGGBB color")
+        elif sample.get("evidenceRef") not in refs:
+            errors.append(f"{path}.measurement.samples[{index}].evidenceRef must be listed in {path}.evidenceRefs")
+
+
+def validate_inconsistencies(tokens: dict, observations_by_id: dict[str, dict], errors: list[str]) -> None:
+    entries = tokens.get("inconsistencies", [])
+    if not isinstance(entries, list):
+        errors.append("inconsistencies must be a list")
+        return
+    for index, entry in enumerate(entries):
+        path = f"inconsistencies[{index}]"
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or "canonical" not in entry:
+            errors.append(f"{path} requires path and canonical")
+            continue
+        variants = entry.get("variants")
+        if not isinstance(variants, list) or not variants:
+            errors.append(f"{path}.variants must list the deviating values")
+            continue
+        for v_index, variant in enumerate(variants):
+            refs = variant.get("evidenceRefs", []) if isinstance(variant, dict) else []
+            if not refs or any(ref not in observations_by_id for ref in refs):
+                errors.append(f"{path}.variants[{v_index}].evidenceRefs must cite existing observations")
+
+
+def validate_typography_text_evidence(item: dict, path: str, refs: list[str], observations_by_id: dict[str, dict], errors: list[str], unit: str = "pt", type_scale: bool = False) -> None:
     """Require typography tokens to cite one tight, single-style text run per sample.
 
     Component-level regions remain valid evidence for components, colors, and spacing,
@@ -182,7 +249,8 @@ def validate_typography_text_evidence(item: dict, path: str, refs: list[str], ob
         if isinstance(value, (int, float)) and not isinstance(value, bool) and isinstance(uncertainty, (int, float)) and not isinstance(uncertainty, bool):
             numeric_samples.append((float(value), float(uncertainty)))
 
-    if roles and len(set(roles)) != 1:
+    # Schema 0.5 groups text runs into type-scale levels, so one level may serve several roles.
+    if roles and len(set(roles)) != 1 and not type_scale:
         errors.append(f"{path} typography samples must share one text.role; split visible roles into separate tokens")
 
     aggregation = measurement.get("aggregation") if isinstance(measurement, dict) else None
@@ -192,9 +260,16 @@ def validate_typography_text_evidence(item: dict, path: str, refs: list[str], ob
         if len(numeric_samples) != len(samples):
             errors.append(f"{path}.measurement.aggregation median-within-tolerance requires numeric canonicalPx for every sample")
             return
+        normalized = item.get("normalized", {}).get("value") if isinstance(item.get("normalized"), dict) else None
+        if type_scale and isinstance(normalized, (int, float)):
+            # A type-scale level: every run must be consistent with the level's size on its own.
+            for value, uncertainty in numeric_samples:
+                if abs(value - normalized) > max(0.5, uncertainty) + 1e-9:
+                    errors.append(f"{path} sample {value} is further than its uncertainty from the level size {normalized}; it belongs to another level")
+            return
         values = [value for value, _ in numeric_samples]
         if values and max(values) - min(values) > 1.0 + 1e-9:
-            errors.append(f"{path} typography samples differ by more than 1px@390; split them or record a conflict")
+            errors.append(f"{path} typography samples differ by more than 1{unit}; split them or record a conflict")
         if numeric_samples:
             lower = max(value - uncertainty for value, uncertainty in numeric_samples)
             upper = min(value + uncertainty for value, uncertainty in numeric_samples)
@@ -236,8 +311,9 @@ def validation_warnings(package: Path) -> list[str]:
         tokens = json.loads(token_file.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return []
-    if tokens.get("version") in {"0.1", "0.2", "0.3"}:
-        return [f"schema {tokens.get('version')} is legacy; migrate to 0.4 for 390px measurement validation"]
+    version = tokens.get("version")
+    if version in VERSIONS and version != CURRENT_VERSION:
+        return [f"schema {version} is legacy; migrate to {CURRENT_VERSION} for logical-point measurement validation"]
     return []
 
 
@@ -256,8 +332,9 @@ def validate(package: Path, final: bool = False) -> list[str]:
         return [f"invalid design-tokens.json: {exc}"]
 
     version = tokens.get("version")
-    if version not in {"0.1", "0.2", "0.3", "0.4"}:
-        errors.append("design-tokens.json version must be 0.1, 0.2, 0.3, or 0.4")
+    if version not in VERSIONS:
+        errors.append(f"design-tokens.json version must be one of {', '.join(VERSIONS)}")
+    unit = DIMENSION_UNITS.get(version, "pt")
     status = tokens.get("status")
     if status not in {"draft", "confirmed"}:
         errors.append("status must be draft or confirmed")
@@ -273,7 +350,7 @@ def validate(package: Path, final: bool = False) -> list[str]:
         errors.append("source.images must contain at least one image")
 
     observations_by_id: dict[str, dict] = {}
-    if version in {"0.2", "0.3", "0.4"}:
+    if version in {"0.2", "0.3", "0.4", "0.5"}:
         assets_dir = package / "design-preview-assets"
         if not assets_dir.is_dir():
             errors.append("design-preview-assets must contain the source screenshots used by Preview")
@@ -324,14 +401,14 @@ def validate(package: Path, final: bool = False) -> list[str]:
                 errors.append(f"{path}.included must be boolean")
             if not bounds_are_normalized(observation.get("bounds")):
                 errors.append(f"{path}.bounds must be normalized and remain inside the image")
-            if version == "0.4":
+            if version in MEASURED_VERSIONS:
                 if not pixel_bounds_are_valid(observation.get("rawBoundsPx")):
                     errors.append(f"{path}.rawBoundsPx must contain positive source-pixel bounds")
                 if not pixel_bounds_are_valid(observation.get("canonicalBoundsPx"), allow_negative_origin=True):
-                    errors.append(f"{path}.canonicalBoundsPx must contain px@390 bounds")
+                    errors.append(f"{path}.canonicalBoundsPx must contain {unit} bounds")
                 observation_measurement = observation.get("measurement")
-                if not isinstance(observation_measurement, dict) or observation_measurement.get("unit") != DIMENSION_UNIT:
-                    errors.append(f"{path}.measurement.unit must be {DIMENSION_UNIT}")
+                if not isinstance(observation_measurement, dict) or observation_measurement.get("unit") != unit:
+                    errors.append(f"{path}.measurement.unit must be {unit}")
         observed_files = {observation.get("file") for observation in observations if isinstance(observation, dict)}
         for file in sorted(file for file in image_files if file and file not in observed_files):
             errors.append(f"source image has no region classification: {file}")
@@ -351,13 +428,19 @@ def validate(package: Path, final: bool = False) -> list[str]:
                     errors.append(f"{path} must not reference excluded observation: {ref}")
                 elif group in {"colors", "typography", "spacing", "rounded"} and observation.get("kind") == "content-media":
                     errors.append(f"{path} must not use content-media pixels as visual-token evidence: {ref}")
-            if version == "0.4" and group in {"spacing", "rounded"}:
-                validate_dimension_measurement(item, path, refs, observations_by_id, errors)
-            if version == "0.4" and group == "typography":
-                validate_dimension_measurement(item, path, refs, observations_by_id, errors, typography=True)
-                validate_typography_text_evidence(item, path, refs, observations_by_id, errors)
+            if version in MEASURED_VERSIONS and group in {"spacing", "rounded"}:
+                validate_dimension_measurement(item, path, refs, observations_by_id, errors, unit)
+                if version == "0.5":
+                    validate_normalized_value(item, path, errors)
+            if version in MEASURED_VERSIONS and group == "typography":
+                validate_dimension_measurement(item, path, refs, observations_by_id, errors, unit, typography=True)
+                validate_typography_text_evidence(item, path, refs, observations_by_id, errors, unit, type_scale=version == "0.5")
+                if version == "0.5" and str(item.get("fontSize", "unknown")).lower() != "unknown":
+                    validate_normalized_value(item, path, errors, field="fontSize")
                 if item.get("evidence") == "measured":
                     errors.append(f"{path}.evidence must not be measured because CSS typography is render-fitted")
+            if version == "0.5" and group == "colors":
+                validate_color_samples(item, path, refs, errors)
             if group == "components":
                 if not isinstance(item.get("kind"), str) or not item.get("kind"):
                     errors.append(f"{path}.kind is required")
@@ -376,7 +459,7 @@ def validate(package: Path, final: bool = False) -> list[str]:
                         errors.append(f"{path}.properties.itemStructure must describe the visible item anatomy")
                     if not isinstance(active_index, int) or isinstance(active_index, bool) or (isinstance(count, int) and not isinstance(count, bool) and not 0 <= active_index < count):
                         errors.append(f"{path}.properties.activeIndex must identify a visible item")
-                    if active_treatment not in {"border", "fill", "underline", "none"}:
+                    if active_treatment not in {"border", "fill", "underline", "tint", "none"}:
                         errors.append(f"{path}.properties.activeTreatment must record the visible selected-state treatment")
                     if active_treatment == "border":
                         if not properties.get("activeBorderWidth") or not properties.get("activeBorderColor"):
@@ -425,7 +508,7 @@ def validate(package: Path, final: bool = False) -> list[str]:
                             errors.append(f"{variant_path}.properties.itemStructure must describe the visible item anatomy")
                         if not isinstance(active_index, int) or isinstance(active_index, bool) or (isinstance(count, int) and not isinstance(count, bool) and not 0 <= active_index < count):
                             errors.append(f"{variant_path}.properties.activeIndex must identify a visible item")
-                        if active_treatment not in {"border", "fill", "underline", "none"}:
+                        if active_treatment not in {"border", "fill", "underline", "tint", "none"}:
                             errors.append(f"{variant_path}.properties.activeTreatment must record the visible selected-state treatment")
                         if active_treatment == "border":
                             if not variant_properties.get("activeBorderWidth") or not variant_properties.get("activeBorderColor"):
@@ -505,17 +588,19 @@ def validate(package: Path, final: bool = False) -> list[str]:
     if not re.search(r"--[a-z0-9-]+\s*:", css):
         errors.append("design-tokens.css must define at least one custom property")
     preview = (package / "design-preview.html").read_text(encoding="utf-8")
-    if version in {"0.2", "0.3", "0.4"}:
+    if version in {"0.2", "0.3", "0.4", "0.5"}:
         for marker in ('<html lang="zh-CN">', 'data-set-locale="zh-CN"', 'data-set-locale="en"', 'class="source-strip"', 'class="token-table"', 'class="source-instance"', 'class="evidence-popover"'):
             if marker not in preview:
                 errors.append(f"design-preview.html missing V0.2 marker: {marker}")
 
         for literal in referenced_literals(tokens):
-            for filename, content in (("DESIGN.md", design_md), ("design-tokens.css", css), ("design-preview.html", preview)):
-                if literal not in content:
+            # The Preview rounds spacing and radius to whole pixels but shows font sizes exactly;
+            # the exact value always lives in DESIGN.md and CSS.
+            for filename, content, accepted in (("DESIGN.md", design_md, {literal}), ("design-tokens.css", css, {literal}), ("design-preview.html", preview, {literal, rounded_dimension(literal)})):
+                if not any(value in content for value in accepted):
                     errors.append(f"{filename} is inconsistent: missing token value {literal}")
 
-    if version in {"0.3", "0.4"}:
+    if version in {"0.3", "0.4", "0.5"}:
         documentation = tokens.get("documentation")
         required_documentation = {
             "scope", "principles", "tokenArchitecture", "iconographyAndImagery", "motion",
@@ -578,10 +663,14 @@ def validate(package: Path, final: bool = False) -> list[str]:
             if not path.startswith("variants.") and f'data-design-path="{path}"' not in preview:
                 errors.append(f"design-preview.html missing normative path: {path}")
 
-    if version == "0.4":
+    if version == "0.5":
+        validate_inconsistencies(tokens, observations_by_id, errors)
+    if version in MEASURED_VERSIONS:
         normalization = source.get("normalization", {}) if isinstance(source, dict) else {}
-        if not isinstance(normalization, dict) or normalization.get("canonicalViewportWidth") != 390 or normalization.get("unit") != DIMENSION_UNIT:
+        if version == "0.4" and (not isinstance(normalization, dict) or normalization.get("canonicalViewportWidth") != 390 or normalization.get("unit") != unit):
             errors.append("source.normalization must define canonicalViewportWidth 390 and unit px@390")
+        if version == "0.5" and (not isinstance(normalization, dict) or normalization.get("unit") != unit):
+            errors.append("source.normalization.unit must be pt")
         viewports = normalization.get("viewports", []) if isinstance(normalization, dict) else []
         viewport_files = set()
         if not isinstance(viewports, list) or not viewports:
@@ -596,9 +685,20 @@ def validate(package: Path, final: bool = False) -> list[str]:
                 if not pixel_bounds_are_valid(viewport.get("rawBoundsPx")):
                     errors.append(f"{path}.rawBoundsPx must define the detected App viewport")
                 scale = viewport.get("scale")
-                width = viewport.get("rawBoundsPx", {}).get("width") if isinstance(viewport.get("rawBoundsPx"), dict) else None
-                if not isinstance(scale, (int, float)) or not isinstance(width, (int, float)) or abs(scale * width - 390) > 0.02:
-                    errors.append(f"{path}.scale must map the App viewport width to 390px")
+                if version == "0.4":
+                    width = viewport.get("rawBoundsPx", {}).get("width") if isinstance(viewport.get("rawBoundsPx"), dict) else None
+                    if not isinstance(scale, (int, float)) or not isinstance(width, (int, float)) or abs(scale * width - 390) > 0.02:
+                        errors.append(f"{path}.scale must map the App viewport width to 390px")
+                    continue
+                px_per_pt = viewport.get("pxPerPt")
+                if not isinstance(px_per_pt, (int, float)) or isinstance(px_per_pt, bool) or px_per_pt <= 0:
+                    errors.append(f"{path}.pxPerPt must be a positive number; ask the user which device took {viewport.get('file')}")
+                elif not isinstance(scale, (int, float)) or abs(scale * px_per_pt - 1) > 0.001:
+                    errors.append(f"{path}.scale must equal 1 / pxPerPt")
+                if not isinstance(viewport.get("method"), str) or not viewport.get("method"):
+                    errors.append(f"{path}.method must record how the scale was determined")
+                if viewport.get("needsConfirmation") is True and final:
+                    errors.append(f"--final requires a confirmed scale for {viewport.get('file')}")
         image_files = {item.get("file") for item in images if isinstance(item, dict)}
         if image_files != viewport_files:
             errors.append("source.normalization.viewports must match source.images exactly")

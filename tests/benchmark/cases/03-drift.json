@@ -1,0 +1,30 @@
+{
+  "id": "03-drift",
+  "description": "One device, but the shipped screens do not follow the spec exactly: near-identical primary colors, a 1pt spacing slip, a 1pt caption slip, and a genuinely different pressed-button color.",
+  "tests": [
+    "noise-level color difference (dE 0.35) merges silently",
+    "drift-level color difference (dE 3.4) merges into the canonical value and is recorded for review",
+    "canonical value is the most-used exact value, never an average",
+    "1pt spacing and font-size slips are recorded, not promoted to tokens",
+    "a clearly different color (dE 9.5) on the same component is kept separate"
+  ],
+  "captures": [
+    {"screen": "home", "profile": "iphone-390", "overrides": {"--font-caption-size": "12px"}},
+    {"screen": "detail", "profile": "iphone-390", "overrides": {"--color-primary": "#3070EB"}},
+    {"screen": "form", "profile": "iphone-390", "overrides": {"--color-primary": "#2A66E0", "--space-lg": "15px"}},
+    {"screen": "sheet", "profile": "iphone-390", "overrides": {"--state-sheet-button": "#1C56C8"}}
+  ],
+  "expect": {
+    "drift": [
+      {"category": "colors", "canonical": "#2F6FEB", "variants": [
+        {"value": "#3070EB", "deltaE": 0.35, "mustRecord": false},
+        {"value": "#2A66E0", "deltaE": 3.43, "mustRecord": true}
+      ]},
+      {"category": "spacing", "canonical": 16, "variants": [{"value": 15, "mustRecord": true}]},
+      {"category": "typography", "canonical": 13, "variants": [{"value": 12, "mustRecord": true}]}
+    ],
+    "distinct": [
+      {"category": "colors", "value": "#1C56C8", "note": "pressed confirm button (dE 9.5 from primary): keep as a state/variant or conflict, never merge into primary"}
+    ]
+  }
+}
