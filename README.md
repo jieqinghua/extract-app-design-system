@@ -2,6 +2,8 @@
 
 `extract-app-design-system` 是供 Codex 使用的 Skill：从一张或多张 App 截图提取有来源证据的设计规范草稿，供设计师审阅，也供编码 agent 使用。
 
+![从 App 截图提取设计规范：将界面中的颜色、圆角与组件整理成 DESIGN.md 和可视化预览](docs/images/screenshot-to-design-system.png)
+
 提供截图文件或本地截图目录即可开始。Skill 识别界面中的颜色、文字层级、间距、圆角、组件及可见状态，生成设计文档、结构化 token、CSS 与可视化预览。输出默认是 `draft`，缺少证据的信息保持未知。
 
 ## 安装与依赖
